@@ -7,7 +7,9 @@ import {
 import { trips as tripsApi, tracking, geo } from '../services/api';
 import { Topbar } from '../components/Topbar';
 import { usePermissions } from '../hooks/usePermissions';
+import { usePlan } from '../hooks/usePlan';
 import { GoogleFleetMap } from '../components/GoogleFleetMap';
+import { PlaceSearchInput } from '../components/PlaceSearchInput';
 import { useNavigate } from 'react-router-dom';
 
 const POLL_MS = 5000;
@@ -282,9 +284,164 @@ function TripBreakdownModal({ trip, timeBudget, stops, coverage, totalIdleMs, on
   );
 }
 
+// A route-only trip: From, To and the tracker to follow, with no paperwork.
+// Plans with LR & Documents create trips on the Add New Trip wizard instead,
+// which makes this same record alongside the LR; plans without it (Starter)
+// would otherwise have no way to put a trip on this page at all.
+function NewRouteModal({ devices, onClose, onCreated }) {
+  const [origin, setOrigin] = useState(null);
+  const [destination, setDestination] = useState(null);
+  const [deviceId, setDeviceId] = useState('');
+  const [routeInfo, setRouteInfo] = useState(null);
+  const [routing, setRouting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const hasCoords = Boolean(
+    origin?.lat != null && origin?.lng != null &&
+    destination?.lat != null && destination?.lng != null
+  );
+
+  // Draw the road route once both ends are known, so the saved trip carries
+  // its planned distance and time like one made on the full wizard.
+  useEffect(() => {
+    if (!hasCoords) {
+      setRouteInfo(null);
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    setRouting(true);
+    geo.getRoute(origin, destination, { signal: controller.signal })
+      .then((r) => { if (!cancelled) setRouteInfo(r); })
+      .catch((err) => { if (err.name !== 'AbortError' && !cancelled) setRouteInfo(null); })
+      .finally(() => { if (!cancelled) setRouting(false); });
+    return () => { cancelled = true; controller.abort(); };
+  }, [hasCoords, origin, destination]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!deviceId) return setError('Choose the vehicle tracker to follow.');
+    if (!hasCoords) return setError('Pick both a From and a To location from the suggestions.');
+    setError('');
+    setSaving(true);
+    try {
+      const res = await tripsApi.create({
+        deviceId,
+        origin,
+        destination,
+        routePolyline: routeInfo?.polyline,
+        distanceKm: routeInfo?.distanceKm,
+        durationMin: routeInfo?.durationMin,
+      });
+      onCreated(res.trip);
+    } catch (err) {
+      setError(err.message || 'Could not create the trip');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/50 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="New trip route"
+    >
+      <form
+        onSubmit={submit}
+        className="flex w-full max-w-md flex-col rounded-xl bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 p-4">
+          <h3 className="flex items-center gap-2 font-semibold text-slate-900">
+            <RouteIcon className="h-5 w-5 text-sky-600" /> New trip route
+          </h3>
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="space-y-4 p-4">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Vehicle tracker</label>
+            <select
+              value={deviceId}
+              onChange={(e) => setDeviceId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            >
+              <option value="">Select a vehicle…</option>
+              {devices.map((d) => (
+                <option key={d._id || d.id} value={d._id || d.id}>
+                  {d.name || d.uniqueId}
+                </option>
+              ))}
+            </select>
+            {devices.length === 0 && (
+              <p className="mt-1 text-xs text-slate-500">No trackers on this account yet.</p>
+            )}
+          </div>
+
+          <PlaceSearchInput label="From" placeholder="Search the start location" value={origin} onSelect={setOrigin} />
+          <PlaceSearchInput label="To" placeholder="Search the destination" value={destination} onSelect={setDestination} />
+
+          {hasCoords && (
+            <p className="text-xs text-slate-500">
+              {routing
+                ? 'Working out the road route…'
+                : routeInfo
+                  ? `${routeInfo.distanceKm} km · ${formatDurationMin(routeInfo.durationMin)}`
+                  : 'Could not draw a road route — the trip will still be tracked.'}
+            </p>
+          )}
+
+          {error && (
+            <div className="flex gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-slate-200 p-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+          >
+            {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Create trip
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function TripRoutes() {
   const navigate = useNavigate();
   const { can } = usePermissions();
+  const plan = usePlan();
+  // With LR & Documents, trips are made with their paperwork on the Add New
+  // Trip wizard. Without it, that page is locked, so trips are made here.
+  const hasLr = plan.has('lr_documents');
+  const [showNewRoute, setShowNewRoute] = useState(false);
+  const addTrip = () => (hasLr ? navigate('/add-new-trip') : setShowNewRoute(true));
+  const canAddTrip = hasLr ? can('billing', 'create') : can('trips', 'create');
   const [devices, setDevices] = useState([]);
   const [trips, setTrips] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -646,6 +803,14 @@ export function TripRoutes() {
                 <RouteIcon className="h-5 w-5 text-sky-600" />
                 Trip Routes
               </h2>
+              {canAddTrip && (
+                <button
+                  onClick={addTrip}
+                  className="flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-sky-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> New trip
+                </button>
+              )}
             </div>
 
 
@@ -666,20 +831,26 @@ export function TripRoutes() {
                   </div>
                 )}
 
-                {/* Trips are created with their paperwork on the Add New Trip
-                    wizard, so this page never creates one — it points there
-                    rather than offering a second, route-only way in. */}
+                {/* With LR & Documents, trips are created with their paperwork
+                    on the Add New Trip wizard; without it, a route-only trip
+                    is created here. */}
                 {!loading && !error && trips.length === 0 && (
                   <div className="p-4 text-sm text-slate-500">
                     <p className="font-medium text-slate-700">No trips yet.</p>
                     <p className="mt-1">
-                      Create one under <strong>Trips &amp; Documents</strong> — pick the From and To
-                      locations on the map and attach a tracker, and the trip appears here for live
-                      tracking.
+                      {hasLr ? (
+                        <>
+                          Create one under <strong>LR &amp; Documents</strong> — pick the From and To
+                          locations on the map and attach a tracker, and the trip appears here for live
+                          tracking.
+                        </>
+                      ) : (
+                        <>Pick a vehicle tracker and the From and To locations, and the trip appears here for live tracking.</>
+                      )}
                     </p>
-                    {can('billing', 'create') && (
+                    {canAddTrip && (
                       <button
-                        onClick={() => navigate('/add-new-trip')}
+                        onClick={addTrip}
                         className="mt-3 flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-sky-700"
                       >
                         <Plus className="h-3.5 w-3.5" /> Add a trip
@@ -948,6 +1119,21 @@ export function TripRoutes() {
           coverage={coverage}
           totalIdleMs={totalIdleMs}
           onClose={() => setShowBreakdown(false)}
+        />
+      )}
+
+      {showNewRoute && (
+        <NewRouteModal
+          devices={devices}
+          onClose={() => setShowNewRoute(false)}
+          onCreated={(trip) => {
+            setShowNewRoute(false);
+            if (trip) {
+              setTrips((prev) => [trip, ...prev]);
+              setSelectedId(trip.id || trip._id);
+            }
+            load();
+          }}
         />
       )}
     </div>
