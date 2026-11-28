@@ -13,7 +13,25 @@ const timeAgo = (iso) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
   if (s < 60) return `${s}s ago`;
   if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  return `${Math.round(s / 3600)}h ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+};
+
+// A position older than this is called out, so a unit that is still talking to
+// the server ("seen 2m ago") cannot pass off a days-old location as current.
+const STALE_FIX_MS = 30 * 60 * 1000;
+
+// What to warn about on a vehicle, if anything: a stuck tracker (the server
+// detects it and repairs it — services/stuckTracker.js), or simply an old fix.
+const positionWarning = (d) => {
+  if (d.stuck?.step >= 3) return { tone: 'red', text: 'Tracker stuck — needs attention' };
+  if (d.stuck?.step) return { tone: 'red', text: 'Tracker stuck — fixing automatically' };
+  const fix = d.lastPosition?.fixTime;
+  if (!fix) return d.lastSeenAt ? { tone: 'amber', text: 'No GPS position yet' } : null;
+  if (Date.now() - new Date(fix).getTime() > STALE_FIX_MS) {
+    return { tone: 'amber', text: `Last GPS fix ${timeAgo(fix)}` };
+  }
+  return null;
 };
 
 export function FleetMap() {
@@ -161,6 +179,7 @@ export function FleetMap() {
 
           {devices.map((d) => {
             const id = d.id || d._id;
+            const warning = positionWarning(d);
             return (
               <div
                 key={id}
@@ -176,8 +195,18 @@ export function FleetMap() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-slate-900">{d.name}</p>
                   <p className="text-xs text-slate-500">
-                    {Math.round(d.lastPosition?.speed || 0)} km/h · {timeAgo(d.lastSeenAt)}
+                    {Math.round(d.lastPosition?.speed || 0)} km/h · seen {timeAgo(d.lastSeenAt)}
                   </p>
+                  {warning && (
+                    <p
+                      className={`mt-0.5 flex items-center gap-1 text-xs font-medium ${
+                        warning.tone === 'red' ? 'text-red-600' : 'text-amber-600'
+                      }`}
+                    >
+                      <AlertCircle className="h-3 w-3 shrink-0" />
+                      {warning.text}
+                    </p>
+                  )}
                 </div>
                 {canRemoveDevice && (
                 <button
