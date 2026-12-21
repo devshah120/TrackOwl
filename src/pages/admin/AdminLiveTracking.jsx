@@ -4,7 +4,7 @@ import { admin } from '../../services/api';
 import { Topbar } from '../../components/Topbar';
 import { AdminAddDeviceModal } from '../../components/AdminAddDeviceModal';
 import { GoogleFleetMap } from '../../components/GoogleFleetMap';
-import { STATUS_COLOR, timeAgo, positionWarning } from '../../components/mapConstants';
+import { STATUS_COLOR, timeAgo, positionWarning, speedText } from '../../components/mapConstants';
 
 const POLL_MS = 5000;
 
@@ -59,7 +59,7 @@ export function AdminLiveTracking() {
 
   const stats = selected && [
     ['Client', selected.owner?.company || selected.owner?.name || 'Unclaimed'],
-    ['Speed', `${Math.round(selected.lastPosition?.speed || 0)} km/h`],
+    ['Speed', speedText(selected)],
     ['Status', selected.status],
     // Two clocks: when the unit last talked, and when the position shown was
     // taken. A stuck unit keeps the first fresh while the second goes stale.
@@ -141,7 +141,7 @@ export function AdminLiveTracking() {
                       {d.owner?.company || d.owner?.name || 'Unclaimed'}
                     </p>
                     <p className="text-xs text-slate-400">
-                      {Math.round(d.lastPosition?.speed || 0)} km/h · seen {timeAgo(d.lastSeenAt)}
+                      {speedText(d)} · seen {timeAgo(d.lastSeenAt)}
                     </p>
                     {warning && (
                       <p

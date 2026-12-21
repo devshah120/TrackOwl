@@ -30,8 +30,14 @@ const STALE_FIX_MS = 30 * 60 * 1000;
 // much older than the unit's last communication. A unit that is simply offline
 // gets no warning: both clocks stopped together and "seen 3d ago" says it.
 export const positionWarning = (d) => {
-  if (d.stuck?.step >= 3) return { tone: 'red', text: 'Tracker stuck — needs attention' };
-  if (d.stuck?.step) return { tone: 'red', text: 'Tracker stuck — fixing automatically' };
+  if (d.stuck?.step) {
+    // A phone takes no repair commands, so nothing is ever "fixing" it.
+    if (d.deviceType === 'phone') return { tone: 'red', text: 'Phone not sending new location — check the app' };
+    // `attention` is set once automatic repair is out of steps; step 3 covers
+    // records written before that flag existed.
+    if (d.stuck.attention || d.stuck.step >= 3) return { tone: 'red', text: 'Tracker stuck — needs attention' };
+    return { tone: 'red', text: 'Tracker stuck — fixing automatically' };
+  }
   const fix = d.lastPosition?.fixTime;
   if (!fix) return d.lastSeenAt ? { tone: 'amber', text: 'No GPS position yet' } : null;
   const seen = d.lastSeenAt ? new Date(d.lastSeenAt).getTime() : 0;
@@ -39,4 +45,12 @@ export const positionWarning = (d) => {
     return { tone: 'amber', text: `Last GPS fix ${timeAgo(fix)}` };
   }
   return null;
+};
+
+// Speed for display. A speed belongs to the moment of its fix, so when that fix
+// is stale or the unit is stuck it is not the vehicle's speed now — show a dash
+// rather than "16 km/h" for a truck that stopped weeks ago.
+export const speedText = (d) => {
+  if (!d.lastPosition || positionWarning(d)) return '— km/h';
+  return `${Math.round(d.lastPosition.speed || 0)} km/h`;
 };

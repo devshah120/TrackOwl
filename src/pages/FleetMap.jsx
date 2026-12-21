@@ -3,7 +3,7 @@ import { Truck, Link2, Copy, Check, RefreshCw, AlertCircle, Trash2 } from 'lucid
 import { tracking } from '../services/api';
 import { Topbar } from '../components/Topbar';
 import { GoogleFleetMap } from '../components/GoogleFleetMap';
-import { STATUS_COLOR, timeAgo, positionWarning } from '../components/mapConstants';
+import { STATUS_COLOR, timeAgo, positionWarning, speedText } from '../components/mapConstants';
 import { usePermissions } from '../hooks/usePermissions';
 
 const POLL_MS = 5000;
@@ -93,7 +93,7 @@ export function FleetMap() {
   };
 
   const stats = selected && [
-    ['Speed', `${Math.round(selected.lastPosition?.speed || 0)} km/h`],
+    ['Speed', speedText(selected)],
     ['Ignition', selected.lastPosition?.ignition ? 'On' : 'Off'],
     ['Status', selected.status],
     // Two different clocks: when the unit last talked to the server, and when
@@ -169,7 +169,7 @@ export function FleetMap() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-slate-900">{d.name}</p>
                   <p className="text-xs text-slate-500">
-                    {Math.round(d.lastPosition?.speed || 0)} km/h · seen {timeAgo(d.lastSeenAt)}
+                    {speedText(d)} · seen {timeAgo(d.lastSeenAt)}
                   </p>
                   {warning && (
                     <p

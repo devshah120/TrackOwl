@@ -7,7 +7,7 @@ import { Loader2, AlertCircle, Navigation } from 'lucide-react';
 // here silently renders the badge with no truck in it. The asset is a trimmed
 // 64px copy of the art, small enough that inlining costs almost nothing.
 import truckPng from '../assets/truck-marker.png?inline';
-import { INDIA_CENTER, STATUS_COLOR, positionWarning } from './mapConstants';
+import { INDIA_CENTER, STATUS_COLOR, positionWarning, speedText } from './mapConstants';
 
 // Shared Google Maps layer for every fleet screen (Live Tracking, Trip Routes,
 // the dashboard widget, and the admin map). Those four used to each carry their
@@ -494,7 +494,7 @@ export function GoogleFleetMap({
                 <div className="text-sm">
                   <strong>{d.name}</strong>
                   <br />
-                  {Math.round(d.lastPosition.speed || 0)} km/h ·{' '}
+                  {speedText(d)} ·{' '}
                   {d.lastPosition.ignition ? 'ignition on' : 'ignition off'}
                   {positionWarning(d) && (
                     <>
