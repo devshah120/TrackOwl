@@ -4,17 +4,9 @@ import { admin } from '../../services/api';
 import { Topbar } from '../../components/Topbar';
 import { AdminAddDeviceModal } from '../../components/AdminAddDeviceModal';
 import { GoogleFleetMap } from '../../components/GoogleFleetMap';
-import { STATUS_COLOR } from '../../components/mapConstants';
+import { STATUS_COLOR, timeAgo, positionWarning } from '../../components/mapConstants';
 
 const POLL_MS = 5000;
-
-const timeAgo = (iso) => {
-  if (!iso) return 'never';
-  const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  return `${Math.round(s / 3600)}h ago`;
-};
 
 export function AdminLiveTracking() {
   const [devices, setDevices] = useState([]);
@@ -69,7 +61,10 @@ export function AdminLiveTracking() {
     ['Client', selected.owner?.company || selected.owner?.name || 'Unclaimed'],
     ['Speed', `${Math.round(selected.lastPosition?.speed || 0)} km/h`],
     ['Status', selected.status],
+    // Two clocks: when the unit last talked, and when the position shown was
+    // taken. A stuck unit keeps the first fresh while the second goes stale.
     ['Last seen', timeAgo(selected.lastSeenAt)],
+    ['Position time', timeAgo(selected.lastPosition?.fixTime)],
   ];
 
   return (
@@ -127,6 +122,7 @@ export function AdminLiveTracking() {
 
             {devices.map((d) => {
               const id = d.id || d._id;
+              const warning = positionWarning(d);
               return (
                 <div
                   key={id}
@@ -145,8 +141,18 @@ export function AdminLiveTracking() {
                       {d.owner?.company || d.owner?.name || 'Unclaimed'}
                     </p>
                     <p className="text-xs text-slate-400">
-                      {Math.round(d.lastPosition?.speed || 0)} km/h · {timeAgo(d.lastSeenAt)}
+                      {Math.round(d.lastPosition?.speed || 0)} km/h · seen {timeAgo(d.lastSeenAt)}
                     </p>
+                    {warning && (
+                      <p
+                        className={`mt-0.5 flex items-center gap-1 text-xs font-medium ${
+                          warning.tone === 'red' ? 'text-red-600' : 'text-amber-600'
+                        }`}
+                      >
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        {warning.text}
+                      </p>
+                    )}
                   </div>
                 </div>
               );

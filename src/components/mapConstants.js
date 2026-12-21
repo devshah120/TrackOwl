@@ -8,3 +8,35 @@ export const STATUS_COLOR = {
   idle: '#f59e0b',
   offline: '#64748b',
 };
+
+export const timeAgo = (iso) => {
+  if (!iso) return 'never';
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+};
+
+// A device has two clocks: lastSeenAt (it last talked to the server) and
+// lastPosition.fixTime (the position shown was taken). They drift apart when a
+// unit keeps talking without delivering new fixes — a stuck tracker resending
+// an old batch, or one with no GPS lock. Past this gap the position is called
+// out, so "seen 2s ago" cannot pass off a weeks-old location as current.
+const STALE_FIX_MS = 30 * 60 * 1000;
+
+// What to warn about on a vehicle, if anything: a stuck tracker (the server
+// detects and repairs it — Backend services/stuckTracker.js), or a position
+// much older than the unit's last communication. A unit that is simply offline
+// gets no warning: both clocks stopped together and "seen 3d ago" says it.
+export const positionWarning = (d) => {
+  if (d.stuck?.step >= 3) return { tone: 'red', text: 'Tracker stuck — needs attention' };
+  if (d.stuck?.step) return { tone: 'red', text: 'Tracker stuck — fixing automatically' };
+  const fix = d.lastPosition?.fixTime;
+  if (!fix) return d.lastSeenAt ? { tone: 'amber', text: 'No GPS position yet' } : null;
+  const seen = d.lastSeenAt ? new Date(d.lastSeenAt).getTime() : 0;
+  if (seen - new Date(fix).getTime() > STALE_FIX_MS) {
+    return { tone: 'amber', text: `Last GPS fix ${timeAgo(fix)}` };
+  }
+  return null;
+};

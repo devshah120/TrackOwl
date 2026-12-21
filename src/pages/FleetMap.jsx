@@ -3,36 +3,10 @@ import { Truck, Link2, Copy, Check, RefreshCw, AlertCircle, Trash2 } from 'lucid
 import { tracking } from '../services/api';
 import { Topbar } from '../components/Topbar';
 import { GoogleFleetMap } from '../components/GoogleFleetMap';
-import { STATUS_COLOR } from '../components/mapConstants';
+import { STATUS_COLOR, timeAgo, positionWarning } from '../components/mapConstants';
 import { usePermissions } from '../hooks/usePermissions';
 
 const POLL_MS = 5000;
-
-const timeAgo = (iso) => {
-  if (!iso) return 'never';
-  const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
-};
-
-// A position older than this is called out, so a unit that is still talking to
-// the server ("seen 2m ago") cannot pass off a days-old location as current.
-const STALE_FIX_MS = 30 * 60 * 1000;
-
-// What to warn about on a vehicle, if anything: a stuck tracker (the server
-// detects it and repairs it — services/stuckTracker.js), or simply an old fix.
-const positionWarning = (d) => {
-  if (d.stuck?.step >= 3) return { tone: 'red', text: 'Tracker stuck — needs attention' };
-  if (d.stuck?.step) return { tone: 'red', text: 'Tracker stuck — fixing automatically' };
-  const fix = d.lastPosition?.fixTime;
-  if (!fix) return d.lastSeenAt ? { tone: 'amber', text: 'No GPS position yet' } : null;
-  if (Date.now() - new Date(fix).getTime() > STALE_FIX_MS) {
-    return { tone: 'amber', text: `Last GPS fix ${timeAgo(fix)}` };
-  }
-  return null;
-};
 
 export function FleetMap() {
   // Mirrors the grants routes/track.js enforces: minting a share link is
