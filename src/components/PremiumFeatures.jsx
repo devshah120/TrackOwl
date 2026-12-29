@@ -198,7 +198,7 @@ export const PremiumFeatures = () => {
           className="text-center mb-16"
         >
           <p className="text-sm font-semibold text-blue-600 mb-4 tracking-wide">COMPREHENSIVE SOLUTIONS</p>
-          <h2 className="text-5xl sm:text-6xl font-bold text-gray-900 mb-6 leading-tight">
+          <h2 className="text-5xl sm:text-6xl font-bold text-gray-900 mb-6 leading-tight sm:leading-none">
             Powerful features to supercharge your productivity
           </h2>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto">

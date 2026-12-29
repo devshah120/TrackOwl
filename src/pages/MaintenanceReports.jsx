@@ -222,7 +222,7 @@ export function MaintenanceReports() {
             ))}
           </div>
 
-          <Panel className="overflow-hidden mb-6">
+          <Panel className="overflow-hidden">
             {loading ? (
               <div className="p-10 text-center text-slate-500">Building the report…</div>
             ) : !rows.length ? (

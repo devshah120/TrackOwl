@@ -48,7 +48,7 @@ export const Hero = ({ onSignIn, onGetStarted }) => {
 
           <motion.h1
             variants={itemVariants}
-            className="text-5xl sm:text-6xl lg:text-7xl font-bold mb-6 leading-tight"
+            className="text-5xl sm:text-6xl lg:text-7xl font-bold mb-6 leading-tight sm:leading-none"
           >
             <span className="text-gradient">
               India's Smartest Fleet

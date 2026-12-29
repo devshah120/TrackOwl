@@ -68,7 +68,7 @@ export const BentoCard = ({
       )}
 
       <h3 className="text-lg sm:text-xl font-bold text-gray-900 mb-2">{title}</h3>
-      <p className="text-gray-600 text-sm sm:text-base leading-relaxed">{description}</p>
+      <p className="text-gray-600 text-sm sm:text-base leading-relaxed sm:leading-6">{description}</p>
     </motion.div>
   );
 };

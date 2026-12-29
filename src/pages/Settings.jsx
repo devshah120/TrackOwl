@@ -1220,7 +1220,7 @@ export function SettingsPage() {
 
       {/* Confirm Clear Data Dialog */}
       {showConfirmDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
             <div className="p-6 border-b border-slate-200">
               <h2 className="text-xl font-bold text-red-900 flex items-center gap-2">

@@ -189,7 +189,7 @@ export function MaintenanceReminders() {
           <Panel
             title={`${reminders.length} ${reminders.length === 1 ? 'item' : 'items'}`}
             subtitle="Overdue first, then by how soon each falls due"
-            className="mb-6"
+           
           >
             {loading && !reminders.length ? (
               <div className="p-10 text-center text-slate-500">Working out what is due…</div>

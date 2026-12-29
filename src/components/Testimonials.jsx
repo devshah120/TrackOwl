@@ -104,7 +104,7 @@ export const Testimonials = () => {
                 </div>
 
                 {/* Testimonial Text */}
-                <p className="text-lg sm:text-xl text-gray-700 mb-8 italic leading-relaxed">
+                <p className="text-lg sm:text-xl text-gray-700 mb-8 italic leading-relaxed sm:leading-7">
                   "{testimonials[current].text}"
                 </p>
 

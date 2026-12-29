@@ -479,7 +479,7 @@ export function TripsAndDocuments() {
 
       {/* Payment Modal */}
       {showPaymentModal && selectedTrip && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 max-h-[85vh] overflow-y-auto">
             <div className="p-6 border-b border-slate-200 flex items-center justify-between">
               <div>
@@ -511,7 +511,7 @@ export function TripsAndDocuments() {
                     <dd className="font-medium text-slate-900">{formatCurrency(value)}</dd>
                   </div>
                 ))}
-                <div className="flex justify-between border-t border-slate-200 pt-2 mt-2 text-base font-semibold text-slate-900">
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold text-slate-900">
                   <dt>Balance due</dt>
                   <dd>{formatCurrency(selectedTrip.paymentSummary.balance)}</dd>
                 </div>

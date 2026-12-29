@@ -141,7 +141,7 @@ function UserModal({ existing, onClose, onSaved }) {
                 onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
                 placeholder="At least 8 characters"
               />
-              <p className="-mt-2 text-xs text-slate-500">
+              <p className="text-xs text-slate-500">
                 Share this with them. They can change it later from Forgot Password, and you can reset it from this table.
               </p>
             </>
