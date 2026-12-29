@@ -6,7 +6,7 @@ import { AiOutlineFullscreen, AiOutlineFullscreenExit } from 'react-icons/ai';
 import { Topbar } from '../components/Topbar';
 import { usePermissions } from '../hooks/usePermissions';
 import { billing } from '../services/api';
-import { formatCurrency, formatDate } from '../constants/trip';
+import { formatCurrency, formatDate, formatPlace } from '../constants/trip';
 
 // The three documents the backend can render for a trip. `kind` matches the
 // :kind segment of /api/billing-trips/:id/documents/:kind.
@@ -16,12 +16,9 @@ const DOCUMENT_TYPES = [
   { kind: 'goods', label: 'Goods Declaration', color: 'text-green-600' },
 ];
 
-// "Mumbai, Maharashtra, India" → "Mumbai"
-const shortPlace = (name) => (name || '').split(',')[0].trim() || '—';
-
 // "Mumbai → Surat", or '' for an LR saved with neither place.
 const routeLabel = ({ fromLocation, toLocation }) =>
-  fromLocation || toLocation ? `${shortPlace(fromLocation)} → ${shortPlace(toLocation)}` : '';
+  fromLocation || toLocation ? `${formatPlace(fromLocation)} → ${formatPlace(toLocation)}` : '';
 
 export function TripsAndDocuments() {
   const navigate = useNavigate();

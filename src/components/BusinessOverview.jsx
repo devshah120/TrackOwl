@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, Tooltip, Legend, CartesianGrid, Cell } from 'recharts';
 import { Route, Activity, IndianRupee, Receipt, Wallet, TrendingUp, TrendingDown, AlertTriangle, Clock } from 'lucide-react';
 import { finance } from '../services/api';
-import { formatCurrency, formatDate, formatNumber } from '../constants/trip';
+import { formatCurrency, formatDate, formatNumber, formatPlace } from '../constants/trip';
 
 // The business half of the dashboard (brief §2): this month's money, the
 // revenue/expense/profit trend, where trips stand, which vehicles earn and
@@ -19,9 +19,6 @@ const STATUS_TILES = [
   { key: 'completed', label: 'Completed', color: 'bg-green-100 text-green-800' },
   { key: 'cancelled', label: 'Cancelled', color: 'bg-slate-200 text-slate-600' },
 ];
-
-// "Mumbai, Maharashtra, India" → "Mumbai"
-const shortPlace = (name) => name.split(',')[0].trim() || '—';
 
 // What the pending figure is made of: "₹5,000 overdue · 3 LR(s)".
 const pendingHint = ({ overdueReceivables, receivables, lrReceivables }) =>
@@ -248,7 +245,7 @@ export function BusinessOverview() {
                 {t.recent.map((trip) => (
                   <tr key={trip._id} className="hover:bg-slate-50 cursor-pointer" onClick={() => navigate('/trip-routes', { state: { tripId: trip._id } })}>
                     <td className="px-4 py-2 text-sm text-slate-600">{formatDate(trip.date)}</td>
-                    <td className="px-4 py-2 text-sm font-medium text-blue-700">{shortPlace(trip.origin)} → {shortPlace(trip.destination)}</td>
+                    <td className="px-4 py-2 text-sm font-medium text-blue-700">{formatPlace(trip.origin)} → {formatPlace(trip.destination)}</td>
                     <td className="px-4 py-2 text-sm text-slate-700">{trip.vehicle || '—'}</td>
                     <td className="px-4 py-2 text-sm text-slate-700 tabular-nums">{formatNumber(trip.distanceKm, ' km')}</td>
                     <td className="px-4 py-2">

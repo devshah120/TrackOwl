@@ -233,6 +233,27 @@ export const formatDateTime = (value) => {
   });
 };
 
+// A saved address cut down to its area and city, for tables:
+//   "1/D/22, Adinath Nagar, Odhav, Ahmedabad, Gujarat 382415, India" → "Adinath Nagar, Ahmedabad"
+//   "Mumbai, Maharashtra, India" → "Mumbai"
+export const formatPlace = (address) => {
+  const parts = String(address || '')
+    .split(',')
+    // Google puts a plus code ("2MFQ+8X Ahmedabad") on places without an address.
+    .map((part) => part.trim().replace(/^[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{2,3}\b\s*/, ''))
+    .filter(Boolean);
+  const full = parts.at(-1)?.toLowerCase() === 'india';
+  if (full) parts.pop();
+  if (full && parts.length > 1) parts.pop(); // the state and PIN code
+
+  // House numbers have no real word in them.
+  const names = parts.filter((part) => /[\p{L}\p{M}]{3}/u.test(part));
+  if (!names.length) return address || '—';
+  const area = names[0];
+  const city = full ? names.at(-1) : area;
+  return city === area ? area : `${area}, ${city}`;
+};
+
 // Minutes as "3h 20m", for durations that are usually hours long.
 export const formatDuration = (minutes) => {
   const n = Number(minutes);

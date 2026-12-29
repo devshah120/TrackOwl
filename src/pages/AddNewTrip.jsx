@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft, ArrowRight, MapPin, Flag, Navigation, Loader2, Check,
   Route as RouteIcon, Truck, Users, Package, FileText, AlertCircle, X, Clock,
@@ -23,6 +23,13 @@ const asNumberInput = (value) => (value === 0 || value === undefined || value ==
 
 // Short first segment of a place name ("Mumbai, Maharashtra, India" → "Mumbai").
 const shortPlace = (name = '') => name.split(',')[0].trim();
+
+// "GJ-27-AK-2345", "GJ 27 AK 2345" and "GJ27AK2345" are the same truck.
+const plate = (number) => String(number || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// Stands in for the id of a truck or driver that an LR was saved with but that
+// is no longer in the roster (deleted, or renamed since).
+const SAVED = 'saved';
 
 // Roughly mainland India, as a two-corner box. Used as the map's opening view
 // before a truck or a From/To point gives it somewhere better to look. Two
@@ -90,22 +97,25 @@ export function AddNewTrip() {
 
   // GPS devices, so the trip can be tracked once it is running.
   const [devices, setDevices] = useState([]);
-  const [deviceId, setDeviceId] = useState('');
 
   // The truck roster. A truck now carries its own `device` ref, so choosing a
   // truck is what selects the tracker — the two are no longer matched by name.
   const [trucks, setTrucks] = useState([]);
-  const [truckId, setTruckId] = useState('');
+  // The truck chosen in the dropdown, null until somebody touches it.
+  const [pickedTruckId, setPickedTruckId] = useState(null);
+  const [trucksReady, setTrucksReady] = useState(false);
+  const [trucksError, setTrucksError] = useState('');
 
-  // An edited trip's saved truck number, held until the roster loads so the
-  // dropdown can be matched back to it. A ref rather than a read of `formData`,
-  // which is declared below the effect that needs this.
-  const savedTruckNumberRef = useRef('');
+  // What an edited trip was saved with: { truckNumber, deviceId, driver }. The
+  // record holds the truck and driver as plain text, so they are matched back to
+  // the rosters once those load.
+  const [saved, setSaved] = useState(null);
 
   // The real driver roster. A truck can carry several drivers, so this lists
   // every driver the client has and shows which truck each is assigned to —
   // picking one fills in the truck as well.
   const [drivers, setDrivers] = useState([]);
+  const [driversReady, setDriversReady] = useState(false);
   const [driversError, setDriversError] = useState('');
 
   useEffect(() => {
@@ -136,6 +146,8 @@ export function AddNewTrip() {
         );
       } catch (err) {
         if (!cancelled) setDriversError(err.message || 'Failed to load drivers');
+      } finally {
+        if (!cancelled) setDriversReady(true);
       }
     })();
     return () => { cancelled = true; };
@@ -177,8 +189,10 @@ export function AddNewTrip() {
             };
           })
         );
-      } catch {
-        if (!cancelled) setTrucks([]);
+      } catch (err) {
+        if (!cancelled) setTrucksError(err.message || 'Failed to load trucks');
+      } finally {
+        if (!cancelled) setTrucksReady(true);
       }
     })();
     return () => { cancelled = true; };
@@ -214,10 +228,15 @@ export function AddNewTrip() {
 
         setLinkedTripRoute(trip.tripRoute || null);
         setRecordedPayments((trip.payments || []).reduce((sum, x) => sum + x.amount, 0));
-        if (trip.device) setDeviceId(String(trip.device));
-        // Matched against the truck roster once it loads, to preselect the
-        // Route step's truck dropdown.
-        savedTruckNumberRef.current = String(trip.truck || '');
+        setSaved({
+          truckNumber: trip.truck || '',
+          deviceId: trip.device ? String(trip.device) : '',
+          driver: {
+            name: trip.driver?.name || '',
+            mobile: trip.driver?.mobile || '',
+            licenseNumber: trip.driver?.licenseNumber || '',
+          },
+        });
 
         // Prefer the saved coordinates; fall back to the plain strings so a
         // trip created before map picking existed still shows its From/To
@@ -301,35 +320,38 @@ export function AddNewTrip() {
     return () => { cancelled = true; };
   }, [id, isEditing]);
 
-  useEffect(() => {
-    if (!isEditing || !trucks.length || truckId) return;
-    const wanted = savedTruckNumberRef.current.replace(/[\s-]/g, '').toUpperCase();
-    if (!wanted) return;
-    const match = trucks.find(
-      (t) => String(t.number).replace(/[\s-]/g, '').toUpperCase() === wanted
+  // The saved truck and driver as dropdown values, '' until both they and the
+  // roster have loaded.
+  const savedTruck = useMemo(() => {
+    if (!saved || !trucksReady) return null;
+    return (
+      trucks.find((t) => plate(t.number) === plate(saved.truckNumber)) ||
+      { id: SAVED, number: saved.truckNumber, deviceId: saved.deviceId, deviceName: '' }
     );
-    if (!match) return;
-    setTruckId(match.id);
-    // Only adopt the truck's tracker if the saved trip had none of its own —
-    // the record's own device is the authority for a trip already created.
-    setDeviceId((prev) => prev || match.deviceId || '');
-  }, [isEditing, trucks, truckId, loadingTrip]);
+  }, [saved, trucks, trucksReady]);
 
-  // The saved trip stores the driver's details, not which roster entry they
-  // came from. Once both have loaded, match them back up so the dropdown shows
-  // the right driver instead of sitting blank on an otherwise filled form.
+  const savedDriverId = useMemo(() => {
+    if (!saved?.driver.name || !driversReady) return '';
+    const { name, mobile } = saved.driver;
+    return drivers.find((d) => d.name === name && (!mobile || d.mobile === mobile))?.id || SAVED;
+  }, [saved, drivers, driversReady]);
+
+  // The saved truck stays a choice even when it has left the roster, so an old
+  // LR can still be edited without moving it to another truck.
+  const truckOptions = useMemo(
+    () => (savedTruck?.id === SAVED ? [savedTruck, ...trucks] : trucks),
+    [savedTruck, trucks]
+  );
+
+  const truckId = pickedTruckId ?? (savedTruck?.id || '');
+
   useEffect(() => {
-    if (!isEditing || !drivers.length) return;
-    setFormData((prev) => {
-      if (prev.driverId || !prev.driverName) return prev;
-      const match = drivers.find(
-        (d) =>
-          d.name === prev.driverName &&
-          (!prev.driverMobile || d.mobile === prev.driverMobile)
-      );
-      return match ? { ...prev, driverId: match.id } : prev;
-    });
-  }, [drivers, isEditing]);
+    if (!savedDriverId) return;
+    // The name is blank if another truck was chosen before the drivers loaded.
+    setFormData((prev) =>
+      prev.driverId || !prev.driverName ? prev : { ...prev, driverId: savedDriverId }
+    );
+  }, [savedDriverId]);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -396,19 +418,28 @@ export function AddNewTrip() {
   });
 
   const selectedTruck = useMemo(
-    () => trucks.find((t) => t.id === truckId) || null,
-    [trucks, truckId]
+    () => truckOptions.find((t) => t.id === truckId) || null,
+    [truckOptions, truckId]
   );
+
+  // The truck's own tracker — except on an edited trip whose truck has not been
+  // touched, where the tracker it was saved with comes first.
+  const deviceId = (pickedTruckId === null && saved?.deviceId) || selectedTruck?.deviceId || '';
 
   // Only the drivers assigned to the truck chosen on the Route step — picking a
   // driver from some other vehicle would put the wrong name on the Lorry
   // Receipt. Primary driver first, so the usual choice is at the top.
   const truckDrivers = useMemo(() => {
     if (!truckId) return [];
-    return drivers
+    const assigned = drivers
       .filter((d) => d.truckId === truckId)
       .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
-  }, [drivers, truckId]);
+    // An edited trip keeps its own driver for as long as it keeps its truck,
+    // even one who has since been deleted or moved to another vehicle.
+    const keepsDriver = truckId === savedTruck?.id && savedDriverId
+      && !assigned.some((d) => d.id === savedDriverId);
+    return keepsDriver ? [{ ...saved.driver, id: savedDriverId }, ...assigned] : assigned;
+  }, [drivers, truckId, saved, savedTruck, savedDriverId]);
 
   // The tracker fitted to the chosen truck, if it has reported a position.
   // Drives both the "Use my location" button and the marker on the map.
@@ -422,9 +453,8 @@ export function AddNewTrip() {
   // paperwork, and — the point of having it on this step — lets the map show
   // where that vehicle actually is.
   const handleTruckChange = (nextId) => {
-    setTruckId(nextId);
-    const truck = trucks.find((t) => t.id === nextId);
-    setDeviceId(truck?.deviceId || '');
+    setPickedTruckId(nextId);
+    const truck = truckOptions.find((t) => t.id === nextId);
     setFormData((prev) => {
       // A driver belongs to one truck, so a driver already chosen for the
       // previous truck must not survive the change — leaving them selected
@@ -434,6 +464,10 @@ export function AddNewTrip() {
       return {
         ...prev,
         truckNumber: truck?.number || '',
+        // Saving fills an empty "Despatched through" with the truck number, so
+        // the old truck's must not stay behind on the invoice.
+        despatchedThrough:
+          plate(prev.despatchedThrough) === plate(prev.truckNumber) ? '' : prev.despatchedThrough,
         ...(keepDriver
           ? {}
           : { driverId: '', driverName: '', driverMobile: '', driverLicenseNumber: '' }),
@@ -628,7 +662,7 @@ export function AddNewTrip() {
 
   const handleDriverChange = (e) => {
     const driverId = e.target.value;
-    const selectedDriver = drivers.find((d) => d.id === driverId);
+    const selectedDriver = truckDrivers.find((d) => d.id === driverId);
 
     // The truck is chosen explicitly on the Route step (it drives the map), so
     // it is deliberately not overwritten here — a driver's usual truck is not
@@ -990,24 +1024,29 @@ export function AddNewTrip() {
                             value={truckId}
                             onChange={(e) => handleTruckChange(e.target.value)}
                             className={INPUT}
-                            disabled={isEditing}
                           >
                             <option value="">
-                              {trucks.length ? 'Choose a truck…' : 'No trucks yet'}
+                              {truckOptions.length ? 'Choose a truck…' : 'No trucks yet'}
                             </option>
-                            {trucks.map((t) => (
+                            {truckOptions.map((t) => (
                               <option key={t.id} value={t.id}>
                                 {t.number}
-                                {t.deviceName ? ` — ${t.deviceName}` : ' — no tracker'}
+                                {t.id === SAVED ? '' : t.deviceName ? ` — ${t.deviceName}` : ' — no tracker'}
                               </option>
                             ))}
                           </select>
-                          {selectedTruck && !selectedTruck.deviceId && (
+                          {trucksError && <p className="mt-1 text-xs text-red-600">{trucksError}</p>}
+                          {truckId === SAVED && !trucksError && (
+                            <p className="mt-1 text-xs text-amber-700">
+                              {selectedTruck.number} is not in your Vehicles list. Keep it, or choose another truck.
+                            </p>
+                          )}
+                          {selectedTruck && truckId !== SAVED && !selectedTruck.deviceId && (
                             <p className="mt-1 text-xs text-amber-700">
                               This truck has no GPS tracker, so the trip won't be live-trackable.
                             </p>
                           )}
-                          {selectedTruck?.deviceId && !deviceHasFix && (
+                          {selectedTruck?.deviceId && truckId !== SAVED && !deviceHasFix && (
                             <p className="mt-1 text-xs text-amber-700">
                               {selectedTruck.deviceName} hasn't reported a position yet.
                             </p>
