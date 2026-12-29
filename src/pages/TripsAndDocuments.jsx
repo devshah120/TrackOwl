@@ -16,6 +16,13 @@ const DOCUMENT_TYPES = [
   { kind: 'goods', label: 'Goods Declaration', color: 'text-green-600' },
 ];
 
+// "Mumbai, Maharashtra, India" → "Mumbai"
+const shortPlace = (name) => (name || '').split(',')[0].trim() || '—';
+
+// "Mumbai → Surat", or '' for an LR saved with neither place.
+const routeLabel = ({ fromLocation, toLocation }) =>
+  fromLocation || toLocation ? `${shortPlace(fromLocation)} → ${shortPlace(toLocation)}` : '';
+
 export function TripsAndDocuments() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -342,10 +349,8 @@ export function TripsAndDocuments() {
             <table className="w-full">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Trip ID</th>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Route</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Truck</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">LR</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Bill</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Party</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Amount</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Status</th>
@@ -357,10 +362,13 @@ export function TripsAndDocuments() {
                   const tripId = trip._id || trip.id;
                   return (
                   <tr key={tripId} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 text-sm font-medium text-blue-600">{tripId}</td>
+                    <td
+                      className="px-6 py-4 text-sm font-medium text-blue-600"
+                      title={routeLabel(trip) && `${trip.fromLocation || '—'} → ${trip.toLocation || '—'}`}
+                    >
+                      {routeLabel(trip) || '—'}
+                    </td>
                     <td className="px-6 py-4 text-sm text-slate-700">{trip.truck}</td>
-                    <td className="px-6 py-4 text-sm text-slate-700">{trip.lr}</td>
-                    <td className="px-6 py-4 text-sm text-slate-700">{trip.bill}</td>
                     <td className="px-6 py-4 text-sm text-slate-700">{trip.partyName}</td>
                     <td className="px-6 py-4 text-sm font-semibold text-slate-900">
                       ₹{trip.amount.toLocaleString()}
@@ -439,7 +447,7 @@ export function TripsAndDocuments() {
             <div key={tripId} className="bg-white rounded-lg border border-slate-200 p-6">
               <div className="mb-4">
                 <h3 className="text-lg font-semibold text-slate-900">
-                  {trip.lr || trip.bill || tripId}
+                  {trip.lr || trip.bill || routeLabel(trip) || 'No LR number'}
                 </h3>
                 <p className="text-sm text-slate-600">{trip.partyName}</p>
               </div>
