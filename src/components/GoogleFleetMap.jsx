@@ -26,13 +26,14 @@ const LIBRARIES = [];
 // restriction in the Google Cloud Console.
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 
-// Muted basemap so the coloured truck markers and route lines stay the loudest
-// things on screen — the same intent as the old light Leaflet tiles.
+// Lightly muted basemap so the truck markers and route lines stand out. Place
+// labels (companies, landmarks, stations) stay on: zooming in on a truck has to
+// show whose premises it is standing at. Only natural land is recoloured —
+// styling all of `landscape` also paints over the building outlines.
+// Keep in step with Backend/Backend/public/track.html.
 const MAP_STYLES = [
-  { featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] },
-  { featureType: 'transit', elementType: 'labels', stylers: [{ visibility: 'off' }] },
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#e0f2fe' }] },
-  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#f8fafc' }] },
+  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#f8fafc' }] },
 ];
 
 const MAP_OPTIONS = {
