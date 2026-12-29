@@ -21,6 +21,15 @@ const STATUS_TILES = [
   { key: 'cancelled', label: 'Cancelled', color: 'bg-slate-200 text-slate-600' },
 ];
 
+// What the pending figure is made of: "₹5,000 overdue · 3 LR(s)".
+const pendingHint = ({ overdueReceivables, receivables, lrReceivables }) =>
+  [
+    overdueReceivables.balance
+      ? `${formatCurrency(overdueReceivables.balance)} overdue`
+      : receivables.invoices > 0 && `${receivables.invoices} open invoice(s)`,
+    lrReceivables.lrs > 0 && `${lrReceivables.lrs} LR(s)`,
+  ].filter(Boolean).join(' · ') || 'Nothing pending';
+
 export function BusinessOverview() {
   const navigate = useNavigate();
   const [months, setMonths] = useState(6);
@@ -56,7 +65,17 @@ export function BusinessOverview() {
         {t && <Kpi label="Active trips" value={t.active} hint={t.status.delayed ? `${t.status.delayed} delayed` : 'On the road now'} icon={Activity} tone={t.status.delayed ? 'warn' : 'neutral'} onClick={() => navigate('/trips')} />}
         {f && <Kpi label="Revenue (month)" value={formatCurrency(f.monthRevenue)} icon={IndianRupee} onClick={() => navigate('/finance')} />}
         {f && <Kpi label="Expenses (month)" value={formatCurrency(f.monthExpenses)} icon={Receipt} onClick={() => navigate('/finance')} />}
-        {f && <Kpi label="Pending payments" value={formatCurrency(f.receivables.balance)} hint={f.overdueReceivables.balance ? `${formatCurrency(f.overdueReceivables.balance)} overdue` : `${f.receivables.invoices} open invoice(s)`} icon={Wallet} tone={f.overdueReceivables.balance ? 'bad' : 'neutral'} onClick={() => navigate('/invoices?status=outstanding')} />}
+        {f && (
+          <Kpi
+            label="Pending payments"
+            value={formatCurrency(f.pendingPayments)}
+            hint={pendingHint(f)}
+            icon={Wallet}
+            tone={f.overdueReceivables.balance ? 'bad' : 'neutral'}
+            // Opens the list holding the larger share of it.
+            onClick={() => navigate(f.lrReceivables.balance > f.receivables.balance ? '/trips-and-documents' : '/invoices?status=outstanding')}
+          />
+        )}
         {f && <Kpi label="Net profit (month)" value={formatCurrency(f.monthNetProfit)} icon={f.monthNetProfit >= 0 ? TrendingUp : TrendingDown} tone={f.monthNetProfit >= 0 ? 'good' : 'bad'} onClick={() => navigate('/finance')} />}
       </div>
 

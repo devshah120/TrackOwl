@@ -192,6 +192,8 @@ export function AddNewTrip() {
   // The route record this billing trip is linked to, if it was created through
   // the wizard. Kept so an edit updates that trip instead of orphaning it.
   const [linkedTripRoute, setLinkedTripRoute] = useState(null);
+  // Total of the payments recorded on the LR list, which this form does not edit.
+  const [recordedPayments, setRecordedPayments] = useState(0);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -211,6 +213,7 @@ export function AddNewTrip() {
         const p = trip.payment || {};
 
         setLinkedTripRoute(trip.tripRoute || null);
+        setRecordedPayments((trip.payments || []).reduce((sum, x) => sum + x.amount, 0));
         if (trip.device) setDeviceId(String(trip.device));
         // Matched against the truck roster once it loads, to preselect the
         // Route step's truck dropdown.
@@ -286,7 +289,7 @@ export function AddNewTrip() {
           // as "Completed" (see toBillingStatus).
           paymentStatus: trip.status === 'Paid' ? 'Completed' : trip.status || 'Pending',
           advanceAmount: asNumberInput(p.advance),
-          balanceAmount: asNumberInput(p.balance),
+          balanceAmount: asNumberInput(trip.paymentSummary?.balance ?? p.balance),
           paymentNotes: p.notes || '',
         }));
       } catch (err) {
@@ -655,10 +658,14 @@ export function AddNewTrip() {
     setFormData((prev) => ({ ...prev, totalFreightAmount: (quantity * rate).toFixed(2) }));
   };
 
+  // The same balance the Payments window on the LR list shows: the tax invoice
+  // total, less the advance and any payments recorded there.
   const handleCalculateBalance = () => {
-    const totalFreight = parseFloat(formData.totalFreightAmount) || 0;
+    const taxable =
+      (parseFloat(formData.totalFreightAmount) || 0) + (parseFloat(formData.lrCharges) || 0);
+    const total = taxable * (1 + (parseFloat(formData.gstRate) || 0) / 100);
     const advance = parseFloat(formData.advanceAmount) || 0;
-    const balance = totalFreight - advance;
+    const balance = total - advance - recordedPayments;
     setFormData((prev) => ({ ...prev, balanceAmount: balance < 0 ? 0 : balance.toFixed(2) }));
   };
 
@@ -862,12 +869,12 @@ export function AddNewTrip() {
         },
       };
 
-      if (isEditing) {
-        await billing.update(id, payload);
-      } else {
-        await billing.create(payload);
-      }
-      navigate('/trips-and-documents');
+      // Saving an LR also creates or updates its trip on the server; the list
+      // page says how that went.
+      const res = isEditing ? await billing.update(id, payload) : await billing.create(payload);
+      navigate('/trips-and-documents', {
+        state: { tripNotice: { trip: isEditing ? null : res.trip, warnings: res.warnings || [] } },
+      });
     } catch (err) {
       setSaveError(err.message || (isEditing ? 'Failed to save trip' : 'Failed to create trip'));
       setSaving(false);
@@ -1788,12 +1795,18 @@ export function AddNewTrip() {
                           name="paymentStatus"
                           value={formData.paymentStatus}
                           onChange={handleInputChange}
-                          className={INPUT}
+                          disabled={recordedPayments > 0}
+                          className={recordedPayments > 0 ? READONLY : INPUT}
                         >
                           <option>Pending</option>
                           <option>Partial</option>
                           <option>Completed</option>
                         </select>
+                        {recordedPayments > 0 && (
+                          <p className="text-xs text-slate-500 mt-1">
+                            Set by the payments recorded on this LR (₹{recordedPayments.toLocaleString('en-IN')}).
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label className={LABEL}>Advance Amount (₹)</label>

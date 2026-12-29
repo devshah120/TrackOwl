@@ -286,6 +286,15 @@ export const billing = {
 
   remove: (id) => apiCall(`/billing-trips/${id}`, { method: 'DELETE' }),
 
+  // Money received against an LR. Kept apart from `update`, whose `amount` is
+  // the freight. A repeat of a payment just recorded comes back as a 409 with
+  // `duplicate: true` until it is sent with `confirmDuplicate`.
+  addPayment: (id, payload) =>
+    apiCall(`/billing-trips/${id}/payments`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  removePayment: (id, paymentId) =>
+    apiCall(`/billing-trips/${id}/payments/${paymentId}`, { method: 'DELETE' }),
+
   // Downloads a generated document. The PDF is fetched as a blob rather than
   // opened by navigation because the endpoint is token-protected and a plain
   // browser navigation cannot send the Authorization header.

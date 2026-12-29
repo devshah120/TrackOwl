@@ -84,7 +84,17 @@ export function Finance() {
 
       {positions && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatTile label="Receivables" value={formatCurrency(positions.receivables.balance)} hint={`${positions.receivables.invoices} open invoice(s)`} icon={Wallet} bg="bg-blue-50" fg="text-blue-600" onClick={() => navigate('/invoices?status=outstanding')} />
+          {/* The same figure as Pending payments on the dashboard: open invoices
+              plus the LRs not yet invoiced. Opens whichever list holds more. */}
+          <StatTile
+            label="Receivables"
+            value={formatCurrency(positions.pendingPayments)}
+            hint={`${positions.receivables.invoices} open invoice(s) · ${positions.lrReceivables.lrs} LR(s)`}
+            icon={Wallet}
+            bg="bg-blue-50"
+            fg="text-blue-600"
+            onClick={() => navigate(positions.lrReceivables.balance > positions.receivables.balance ? '/trips-and-documents' : '/invoices?status=outstanding')}
+          />
           <StatTile label="Overdue" value={formatCurrency(positions.overdueReceivables.balance)} hint={`${positions.overdueReceivables.invoices} invoice(s) past due`} icon={FileWarning} bg="bg-red-50" fg="text-red-600" onClick={() => navigate('/invoices?status=overdue')} />
           <StatTile label="Payables" value={formatCurrency(positions.payables.balance)} hint={`${positions.payables.bills} vendor bill(s) open`} icon={IndianRupee} bg="bg-amber-50" fg="text-amber-600" onClick={() => navigate('/vendors?tab=bills')} />
           <StatTile label="Unbilled trips" value={formatCurrency(positions.unbilledTrips.amount)} hint={`${positions.unbilledTrips.count} finished trip(s) not invoiced`} icon={Truck} bg="bg-slate-100" fg="text-slate-600" onClick={() => navigate('/invoices/new')} />
@@ -365,6 +375,7 @@ function CashView({ cash }) {
       <Panel title="Money in">
         <div className="divide-y divide-slate-100">
           <Row label="Receipts against invoices" value={cash.inflow.customerReceipts} indent />
+          <Row label="Payments received on LRs" value={cash.inflow.lrReceipts} indent />
           <Row label="Daily Ledger income" value={cash.inflow.ledgerIncome} indent />
           <Row label="Total in" value={cash.totalIn} strong />
         </div>

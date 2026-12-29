@@ -1,11 +1,12 @@
 ﻿import { useState, useEffect } from 'react';
 import { Plus, Search, Edit2, Trash2, FileText, Download, Eye, Filter, ChevronDown, LayoutDashboard, Calendar, Truck, Settings, LogOut, Menu, X, Bell, IndianRupee } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AiOutlineFullscreen, AiOutlineFullscreenExit } from 'react-icons/ai';
 import { Topbar } from '../components/Topbar';
 import { usePermissions } from '../hooks/usePermissions';
 import { billing } from '../services/api';
+import { formatCurrency, formatDate } from '../constants/trip';
 
 // The three documents the backend can render for a trip. `kind` matches the
 // :kind segment of /api/billing-trips/:id/documents/:kind.
@@ -30,9 +31,14 @@ export function TripsAndDocuments() {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loadError, setLoadError] = useState('');
+  // What happened to the trip behind the LR just saved or deleted:
+  // { trip, warnings }. Handed over by the Add/Edit Trip page.
+  const location = useLocation();
+  const [tripNotice, setTripNotice] = useState(location.state?.tripNotice || null);
   const [downloading, setDownloading] = useState('');
 
-  const [paymentForm, setPaymentForm] = useState({ paymentType: 'Full Payment', amount: '', paymentMethod: 'Cash', date: '' });
+  const [paymentForm, setPaymentForm] = useState({ amount: '', mode: 'Cash', date: '' });
+  const [paymentError, setPaymentError] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
 
   const toggleFullscreen = () => {
@@ -94,6 +100,11 @@ export function TripsAndDocuments() {
     return () => { cancelled = true; };
   }, []);
 
+  // Shown once: dropped from the history entry so a refresh does not repeat it.
+  useEffect(() => {
+    if (location.state?.tripNotice) navigate(location.pathname, { replace: true, state: null });
+  }, [location, navigate]);
+
   const filteredTrips = trips.filter((trip) => {
     const matchesSearch =
       trip.truck.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -131,35 +142,84 @@ export function TripsAndDocuments() {
     }
   };
 
-  const handleDeleteTrip = async (id) => {
+  const handleDeleteTrip = async (trip) => {
+    const id = trip._id || trip.id;
+    const name = trip.lr ? `LR ${trip.lr}` : 'this LR';
+    const question = [
+      `Delete ${name} for ${trip.partyName} (${formatCurrency(trip.amount)})?`,
+      trip.tripOrder ? 'Its trip will also be cancelled if it has not left yet.' : '',
+      'This cannot be undone.',
+    ].filter(Boolean).join('\n\n');
+    if (!window.confirm(question)) return;
+
+    setLoadError('');
     try {
-      await billing.remove(id);
+      const res = await billing.remove(id);
+      setTripNotice({ trip: null, warnings: res.warnings || [] });
       setTrips((prev) => prev.filter((trip) => (trip._id || trip.id) !== id));
     } catch (err) {
       setLoadError(err.message || 'Failed to delete trip');
     }
   };
 
-  const openPaymentModal = (trip) => {
+  // Puts an LR the server just returned into the list and the open modal, and
+  // refills the amount with what is still due.
+  const showPaymentsOf = (trip) => {
     setSelectedTrip(trip);
-    setPaymentForm({ paymentType: 'Full Payment', amount: String(trip.amount), paymentMethod: 'Cash', date: new Date().toISOString().slice(0, 10) });
+    setTrips((prev) => prev.map((t) => (t._id === trip._id ? trip : t)));
+    setPaymentForm((prev) => ({ ...prev, amount: String(trip.paymentSummary.balance) }));
+  };
+
+  const openPaymentModal = (trip) => {
+    setPaymentError('');
+    setPaymentForm({ amount: '', mode: 'Cash', date: new Date().toISOString().slice(0, 10) });
+    showPaymentsOf(trip);
     setShowPaymentModal(true);
   };
 
-  const handleRecordPayment = async () => {
+  const handleRecordPayment = async (confirmDuplicate = false) => {
     if (!selectedTrip) return;
     setSavingPayment(true);
+    setPaymentError('');
     try {
-      const tripId = selectedTrip._id || selectedTrip.id;
-      const status = paymentForm.paymentType === 'Full Payment' ? 'Paid' : 'Partial';
-      const res = await billing.update(tripId, { status, amount: Number(paymentForm.amount) });
-      setTrips((prev) => prev.map((t) => ((t._id || t.id) === tripId ? res.billingTrip : t)));
+      const res = await billing.addPayment(selectedTrip._id, {
+        ...paymentForm,
+        amount: Number(paymentForm.amount),
+        confirmDuplicate,
+      });
+      showPaymentsOf(res.billingTrip);
       setShowPaymentModal(false);
     } catch (err) {
-      setLoadError(err.message || 'Failed to record payment');
+      if (err.data?.duplicate && window.confirm(`${err.message}\n\nRecord it again?`)) {
+        return handleRecordPayment(true);
+      }
+      setPaymentError(err.message || 'Failed to record payment');
     } finally {
       setSavingPayment(false);
     }
+  };
+
+  const handleRemovePayment = async (payment) => {
+    if (!window.confirm(`Remove the payment of ${formatCurrency(payment.amount)}?`)) return;
+    setSavingPayment(true);
+    setPaymentError('');
+    try {
+      const res = await billing.removePayment(selectedTrip._id, payment._id);
+      showPaymentsOf(res.billingTrip);
+    } catch (err) {
+      setPaymentError(err.message || 'Failed to remove payment');
+    } finally {
+      setSavingPayment(false);
+    }
+  };
+
+  // Recording a payment used to overwrite the freight with the amount received.
+  // The form always sets freight to quantity × rate, so an LR marked paid that
+  // way and now below it was probably hit. Returns what the freight should be.
+  const overwrittenFreight = (trip) => {
+    const expected = (trip.goods?.quantity || 0) * (trip.goods?.freightRate || 0);
+    const markedPaid = trip.status !== 'Pending' && !trip.payments?.length;
+    return markedPaid && trip.amount < expected - 0.5 ? expected : null;
   };
 
   // Editing happens on the full Add/Edit Trip page (/add-new-trip/:id) rather
@@ -243,6 +303,28 @@ export function TripsAndDocuments() {
         </button>
       </div>
 
+      {tripNotice?.trip && (
+        <div className="bg-green-50 border border-green-200 text-green-800 text-sm rounded-lg px-4 py-3">
+          LR saved. Trip{' '}
+          {can('trips', 'read') ? (
+            <Link to={`/trips/${tripNotice.trip._id}`} className="font-medium underline">
+              {tripNotice.trip.tripNumber}
+            </Link>
+          ) : (
+            <span className="font-medium">{tripNotice.trip.tripNumber}</span>
+          )}{' '}
+          was created automatically.
+        </div>
+      )}
+
+      {tripNotice?.warnings.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-3 space-y-1">
+          {tripNotice.warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
+      )}
+
       {loadError && (
         <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
           {loadError}
@@ -280,7 +362,14 @@ export function TripsAndDocuments() {
                     <td className="px-6 py-4 text-sm text-slate-700">{trip.lr}</td>
                     <td className="px-6 py-4 text-sm text-slate-700">{trip.bill}</td>
                     <td className="px-6 py-4 text-sm text-slate-700">{trip.partyName}</td>
-                    <td className="px-6 py-4 text-sm font-semibold text-slate-900">₹{trip.amount.toLocaleString()}</td>
+                    <td className="px-6 py-4 text-sm font-semibold text-slate-900">
+                      ₹{trip.amount.toLocaleString()}
+                      {overwrittenFreight(trip) && (
+                        <p className="text-xs font-normal text-amber-700">
+                          Check freight: quantity × rate is {formatCurrency(overwrittenFreight(trip))}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-6 py-4 text-sm">
                       <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(trip.status)}`}>
                         {trip.status}
@@ -291,7 +380,7 @@ export function TripsAndDocuments() {
                         <button
                           onClick={() => openPaymentModal(trip)}
                           className="p-2 hover:bg-blue-50 text-blue-600 rounded transition-colors"
-                          title="Record Payment"
+                          title="Payments"
                         >
                           <IndianRupee className="w-4 h-4" />
                         </button>
@@ -314,7 +403,7 @@ export function TripsAndDocuments() {
                         )}
                         {can('billing', 'delete') && (
                           <button
-                            onClick={() => handleDeleteTrip(tripId)}
+                            onClick={() => handleDeleteTrip(trip)}
                             className="p-2 hover:bg-red-50 text-red-600 rounded transition-colors"
                             title="Delete"
                           >
@@ -375,97 +464,131 @@ export function TripsAndDocuments() {
 
 
       {/* Payment Modal */}
-      {showPaymentModal && (
+      {showPaymentModal && selectedTrip && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 max-h-[85vh] overflow-y-auto">
             <div className="p-6 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-slate-900">Record Payment</h2>
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Payments</h2>
+                <p className="text-sm text-slate-600">
+                  {selectedTrip.lr ? `LR ${selectedTrip.lr} · ` : ''}{selectedTrip.partyName}
+                </p>
+              </div>
               <button
                 onClick={() => setShowPaymentModal(false)}
+                aria-label="Close"
                 className="text-slate-500 hover:text-slate-700"
               >
                 ✕
               </button>
             </div>
             <div className="p-6 space-y-4">
-              {selectedTrip && (
-                <>
-                  <div className="bg-slate-50 p-4 rounded-lg">
-                    <p className="text-sm text-slate-600">Trip</p>
-                    <p className="text-lg font-semibold text-slate-900">{selectedTrip._id || selectedTrip.id}</p>
+              <dl className="bg-slate-50 p-4 rounded-lg text-sm space-y-1">
+                {[
+                  ['Freight', selectedTrip.amount, true],
+                  ['LR charges', selectedTrip.lrCharges, selectedTrip.lrCharges > 0],
+                  [`GST ${selectedTrip.gstRate}%`, selectedTrip.paymentSummary.gst, selectedTrip.gstRate > 0],
+                  ['Total', selectedTrip.paymentSummary.total, true],
+                  ['Advance', selectedTrip.paymentSummary.advance, selectedTrip.paymentSummary.advance > 0],
+                  ['Received so far', selectedTrip.paymentSummary.received, true],
+                ].filter(([, , show]) => show).map(([label, value]) => (
+                  <div key={label} className="flex justify-between">
+                    <dt className="text-slate-600">{label}</dt>
+                    <dd className="font-medium text-slate-900">{formatCurrency(value)}</dd>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-slate-600">Total Amount</p>
-                      <p className="text-lg font-semibold text-slate-900">₹{selectedTrip.amount.toLocaleString()}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-slate-600">Status</p>
-                      <p className={`text-lg font-semibold ${selectedTrip.status === 'Paid' ? 'text-green-600' : selectedTrip.status === 'Partial' ? 'text-yellow-600' : 'text-red-600'}`}>
-                        {selectedTrip.status}
-                      </p>
-                    </div>
+                ))}
+                <div className="flex justify-between border-t border-slate-200 pt-2 mt-2 text-base font-semibold text-slate-900">
+                  <dt>Balance due</dt>
+                  <dd>{formatCurrency(selectedTrip.paymentSummary.balance)}</dd>
+                </div>
+              </dl>
+
+              {selectedTrip.payments?.length > 0 && (
+                <ul className="divide-y divide-slate-200 border border-slate-200 rounded-lg text-sm">
+                  {selectedTrip.payments.map((payment) => (
+                    <li key={payment._id} className="flex items-center justify-between px-4 py-2">
+                      <span className="text-slate-600">{formatDate(payment.date)} · {payment.mode}</span>
+                      <span className="flex items-center gap-2 font-medium text-slate-900">
+                        {formatCurrency(payment.amount)}
+                        {can('billing', 'update') && (
+                          <button
+                            onClick={() => handleRemovePayment(payment)}
+                            disabled={savingPayment}
+                            title="Remove payment"
+                            className="p-1 text-red-600 hover:bg-red-50 rounded disabled:opacity-60"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {paymentError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+                  {paymentError}
+                </div>
+              )}
+
+              {selectedTrip.paymentSummary.balance <= 0.5 ? (
+                <p className="text-sm font-medium text-green-700">This LR is fully paid.</p>
+              ) : can('billing', 'update') && (
+                <>
+                  <div>
+                    <label htmlFor="payment-amount" className="block text-sm font-medium text-slate-700 mb-2">Amount received (₹)</label>
+                    <input
+                      id="payment-amount"
+                      type="number"
+                      placeholder="0"
+                      value={paymentForm.amount}
+                      onChange={(e) => setPaymentForm((prev) => ({ ...prev, amount: e.target.value }))}
+                      className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">Enter less than the balance for a part payment.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="payment-mode" className="block text-sm font-medium text-slate-700 mb-2">Payment Method</label>
+                    <select
+                      id="payment-mode"
+                      value={paymentForm.mode}
+                      onChange={(e) => setPaymentForm((prev) => ({ ...prev, mode: e.target.value }))}
+                      className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option>Cash</option>
+                      <option>Cheque</option>
+                      <option>Bank Transfer</option>
+                      <option>UPI</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="payment-date" className="block text-sm font-medium text-slate-700 mb-2">Date</label>
+                    <input
+                      id="payment-date"
+                      type="date"
+                      value={paymentForm.date}
+                      onChange={(e) => setPaymentForm((prev) => ({ ...prev, date: e.target.value }))}
+                      className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="pt-4 flex gap-3">
+                    <button
+                      onClick={() => setShowPaymentModal(false)}
+                      className="flex-1 px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => handleRecordPayment()}
+                      disabled={savingPayment}
+                      className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-60"
+                    >
+                      {savingPayment ? 'Saving...' : 'Record Payment'}
+                    </button>
                   </div>
                 </>
               )}
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Payment Type</label>
-                <select
-                  value={paymentForm.paymentType}
-                  onChange={(e) => setPaymentForm((prev) => ({ ...prev, paymentType: e.target.value }))}
-                  className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option>Full Payment</option>
-                  <option>Partial Payment</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Amount (₹)</label>
-                <input
-                  type="number"
-                  placeholder="0"
-                  value={paymentForm.amount}
-                  onChange={(e) => setPaymentForm((prev) => ({ ...prev, amount: e.target.value }))}
-                  className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Payment Method</label>
-                <select
-                  value={paymentForm.paymentMethod}
-                  onChange={(e) => setPaymentForm((prev) => ({ ...prev, paymentMethod: e.target.value }))}
-                  className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option>Cash</option>
-                  <option>Cheque</option>
-                  <option>Bank Transfer</option>
-                  <option>UPI</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Date</label>
-                <input
-                  type="date"
-                  value={paymentForm.date}
-                  onChange={(e) => setPaymentForm((prev) => ({ ...prev, date: e.target.value }))}
-                  className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div className="pt-4 flex gap-3">
-                <button
-                  onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleRecordPayment}
-                  disabled={savingPayment}
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-60"
-                >
-                  {savingPayment ? 'Saving...' : 'Record Payment'}
-                </button>
-              </div>
             </div>
           </div>
         </div>

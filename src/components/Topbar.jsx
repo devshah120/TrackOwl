@@ -63,16 +63,17 @@ const CLIENT_NAV_ITEMS = [
       { id: 'tracking-alerts', label: 'Alerts & Geofences', icon: BellRing, path: '/alerts', match: ['/alerts'], resource: 'tracking', module: 'alerts_geofence' },
     ],
   },
-  // Trips: the operational trip (lifecycle, POD, settlement) leads; the LR /
-  // invoice paperwork and the customer master sit beside it.
+  // Trips: the LR / invoice paperwork and the customer master. The Trip
+  // Management list (/trips) is deliberately not in the menu; its pages still
+  // work and are reached from the dashboard, invoices, customers and drivers, so
+  // `match` keeps lighting this section for them.
   {
     id: 'tripmgmt',
     label: 'Trips',
     icon: ClipboardList,
-    path: '/trips',
+    path: '/trips-and-documents',
     match: ['/trips$', '/trips/', 'trips-and-documents', 'add-new-trip', '/customers'],
     children: [
-      { id: 'tripmgmt-trips', label: 'Trips', icon: ClipboardList, path: '/trips', match: ['/trips$', '/trips/'], resource: 'trips', module: 'trip_management' },
       { id: 'trips', label: 'LR & Documents', icon: FileText, path: '/trips-and-documents', match: ['trips-and-documents', 'add-new-trip'], resource: 'billing', module: 'lr_documents' },
       { id: 'tripmgmt-customers', label: 'Customers', icon: Building2, path: '/customers', match: ['/customers'], resource: 'customers' },
     ],
