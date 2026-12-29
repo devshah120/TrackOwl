@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ResponsiveContainer, ComposedChart, BarChart, Bar, Line, XAxis, YAxis, Tooltip, Legend, CartesianGrid, Cell } from 'recharts';
 import { Route, Activity, IndianRupee, Receipt, Wallet, TrendingUp, TrendingDown, AlertTriangle, Clock } from 'lucide-react';
 import { finance } from '../services/api';
-import { formatCurrency, formatDate, TRIP_STATUS_LABELS, TRIP_STATUS_COLORS } from '../constants/trip';
+import { formatCurrency, formatDate, formatNumber } from '../constants/trip';
 
 // The business half of the dashboard (brief §2): this month's money, the
 // revenue/expense/profit trend, where trips stand, which vehicles earn and
@@ -12,14 +12,16 @@ import { formatCurrency, formatDate, TRIP_STATUS_LABELS, TRIP_STATUS_COLORS } fr
 // does not render it.
 const COLORS = { revenue: '#2563eb', expenses: '#f59e0b', profit: '#16a34a' };
 
+// The statuses a trip has on the Trip Routes page, which these cards come from.
 const STATUS_TILES = [
   { key: 'planned', label: 'Planned', color: 'bg-slate-100 text-slate-700' },
-  { key: 'ongoing', label: 'Ongoing', color: 'bg-indigo-100 text-indigo-800' },
-  { key: 'delayed', label: 'Delayed', color: 'bg-red-100 text-red-700' },
-  { key: 'awaitingSettlement', label: 'Awaiting settlement', color: 'bg-amber-100 text-amber-800' },
+  { key: 'active', label: 'Active', color: 'bg-indigo-100 text-indigo-800' },
   { key: 'completed', label: 'Completed', color: 'bg-green-100 text-green-800' },
   { key: 'cancelled', label: 'Cancelled', color: 'bg-slate-200 text-slate-600' },
 ];
+
+// "Mumbai, Maharashtra, India" → "Mumbai"
+const shortPlace = (name) => name.split(',')[0].trim() || '—';
 
 // What the pending figure is made of: "₹5,000 overdue · 3 LR(s)".
 const pendingHint = ({ overdueReceivables, receivables, lrReceivables }) =>
@@ -61,8 +63,8 @@ export function BusinessOverview() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        {t && <Kpi label="Trips this month" value={t.thisMonth} icon={Route} onClick={() => navigate('/trips')} />}
-        {t && <Kpi label="Active trips" value={t.active} hint={t.status.delayed ? `${t.status.delayed} delayed` : 'On the road now'} icon={Activity} tone={t.status.delayed ? 'warn' : 'neutral'} onClick={() => navigate('/trips')} />}
+        {t && <Kpi label="Trips this month" value={t.thisMonth} icon={Route} onClick={() => navigate('/trip-routes')} />}
+        {t && <Kpi label="Active trips" value={t.active} hint="On the road now" icon={Activity} onClick={() => navigate('/trip-routes')} />}
         {f && <Kpi label="Revenue (month)" value={formatCurrency(f.monthRevenue)} icon={IndianRupee} onClick={() => navigate('/finance')} />}
         {f && <Kpi label="Expenses (month)" value={formatCurrency(f.monthExpenses)} icon={Receipt} onClick={() => navigate('/finance')} />}
         {f && (
@@ -136,7 +138,7 @@ export function BusinessOverview() {
           <Card title="Trip status">
             <div className="grid grid-cols-2 gap-3">
               {STATUS_TILES.map((s) => (
-                <button key={s.key} type="button" onClick={() => navigate('/trips')} className={`rounded-lg px-3 py-3 text-left ${s.color}`}>
+                <button key={s.key} type="button" onClick={() => navigate('/trip-routes')} className={`rounded-lg px-3 py-3 text-left ${s.color}`}>
                   <p className="text-xs font-medium">{s.label}</p>
                   <p className="text-2xl font-bold">{t.status[s.key] ?? 0}</p>
                 </button>
@@ -232,27 +234,28 @@ export function BusinessOverview() {
       </div>
 
       {t?.recent?.length > 0 && (
-        <Card title="Recent trips" action={<button type="button" onClick={() => navigate('/trips')} className="text-sm text-blue-600 hover:underline">All trips</button>}>
+        <Card title="Recent trips" action={<button type="button" onClick={() => navigate('/trip-routes')} className="text-sm text-blue-600 hover:underline">All trips</button>}>
           <div className="overflow-x-auto -mx-4">
             <table className="w-full">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
-                  {['Trip', 'Date', 'Route', 'Vehicle', 'Status', 'Profit'].map((h) => (
-                    <th key={h} className={`px-4 py-2 text-xs font-semibold text-slate-700 uppercase ${h === 'Profit' ? 'text-right' : 'text-left'}`}>{h}</th>
+                  {['Date', 'Route', 'Vehicle', 'Distance', 'Status'].map((h) => (
+                    <th key={h} className="px-4 py-2 text-xs font-semibold text-slate-700 uppercase text-left">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {t.recent.map((trip) => (
-                  <tr key={trip._id} className="hover:bg-slate-50 cursor-pointer" onClick={() => navigate(`/trips/${trip._id}`)}>
-                    <td className="px-4 py-2 text-sm font-medium text-blue-700">{trip.tripNumber}</td>
-                    <td className="px-4 py-2 text-sm text-slate-600">{formatDate(trip.tripDate)}</td>
-                    <td className="px-4 py-2 text-sm text-slate-700">{trip.pickup?.city || '—'} → {trip.destination?.city || '—'}</td>
-                    <td className="px-4 py-2 text-sm text-slate-700">{trip.vehicleNumber || '—'}</td>
+                  <tr key={trip._id} className="hover:bg-slate-50 cursor-pointer" onClick={() => navigate('/trip-routes', { state: { tripId: trip._id } })}>
+                    <td className="px-4 py-2 text-sm text-slate-600">{formatDate(trip.date)}</td>
+                    <td className="px-4 py-2 text-sm font-medium text-blue-700">{shortPlace(trip.origin)} → {shortPlace(trip.destination)}</td>
+                    <td className="px-4 py-2 text-sm text-slate-700">{trip.vehicle || '—'}</td>
+                    <td className="px-4 py-2 text-sm text-slate-700 tabular-nums">{formatNumber(trip.distanceKm, ' km')}</td>
                     <td className="px-4 py-2">
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${TRIP_STATUS_COLORS[trip.status] || 'bg-slate-100 text-slate-700'}`}>{TRIP_STATUS_LABELS[trip.status] || trip.status}</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_TILES.find((s) => s.key === trip.status)?.color}`}>
+                        {STATUS_TILES.find((s) => s.key === trip.status)?.label}
+                      </span>
                     </td>
-                    <td className={`px-4 py-2 text-sm text-right tabular-nums ${trip.totals?.profit < 0 ? 'text-red-600' : 'text-slate-900'}`}>{formatCurrency(trip.totals?.profit)}</td>
                   </tr>
                 ))}
               </tbody>

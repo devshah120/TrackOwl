@@ -6,21 +6,17 @@ import { usePermissions } from '../hooks/usePermissions';
 import { tripOrders, customers as customersApi } from '../services/api';
 import { TRIP_TYPES, TRIP_TYPE_LABELS } from '../constants/trip';
 
-// Create and edit the trip's own details: what it is, who it is for, and where
-// it goes.
+// Edit the trip's own details: what it is, who it is for, and where it goes.
+// Trips are created from their LR (services/lrTripSync.js on the server), so
+// there is no create form.
 //
 // Deliberately does not cover assignment, cargo, money, dispatch or POD. Each
 // of those has its own validation on the server (a vehicle already out, a load
 // over capacity, an odometer that runs backwards) and its own place on the trip
-// detail page. Putting them in this form would mean either duplicating that
-// validation in the browser or letting the operator fill in six sections before
-// discovering the first one was refused.
-//
-// So: this creates the trip, then the detail page is where it is built up.
+// detail page.
 export function TripForm() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const isEdit = Boolean(id);
   const { can } = usePermissions();
 
   const [form, setForm] = useState({
@@ -43,7 +39,7 @@ export function TripForm() {
 
   const [customerList, setCustomerList] = useState([]);
   const [tripNumber, setTripNumber] = useState('');
-  const [loading, setLoading] = useState(isEdit);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -56,49 +52,43 @@ export function TripForm() {
     let cancelled = false;
     (async () => {
       try {
-        const [customerRes, numberRes] = await Promise.allSettled([
+        const [customerRes, tripRes] = await Promise.allSettled([
           customersApi.list({ status: 'Active' }),
-          isEdit ? Promise.resolve(null) : tripOrders.nextNumber(),
+          tripOrders.get(id),
         ]);
         if (cancelled) return;
         if (customerRes.status === 'fulfilled') setCustomerList(customerRes.value.customers || []);
-        if (numberRes.status === 'fulfilled' && numberRes.value) {
-          setTripNumber(numberRes.value.tripNumber);
-        }
+        if (tripRes.status === 'rejected') throw tripRes.reason;
 
-        if (isEdit) {
-          const res = await tripOrders.get(id);
-          if (cancelled) return;
-          const t = res.trip;
-          setTripNumber(t.tripNumber);
-          setForm({
-            tripDate: t.tripDate ? new Date(t.tripDate).toISOString().slice(0, 10) : '',
-            tripType: t.tripType || 'one_way',
-            customer: t.customer?._id || t.customer || '',
-            customerReferences: {
-              po: t.customerReferences?.po || '',
-              bookingNumber: t.customerReferences?.bookingNumber || '',
-              customerRef: t.customerReferences?.customerRef || '',
-              invoiceRef: t.customerReferences?.invoiceRef || '',
-            },
-            pickup: { ...emptyLocation(), ...(t.pickup || {}) },
-            destination: { ...emptyLocation(), ...(t.destination || {}) },
-            pickupPlannedAt: toLocalInput(t.pickupPlannedAt),
-            destinationExpectedAt: toLocalInput(t.destinationExpectedAt),
-            consignment: {
-              lrNumber: t.consignment?.lrNumber || '',
-              consignmentNumber: t.consignment?.consignmentNumber || '',
-              ewayBill: t.consignment?.ewayBill || '',
-              invoiceNumber: t.consignment?.invoiceNumber || '',
-              challanNumber: t.consignment?.challanNumber || '',
-              poNumber: t.consignment?.poNumber || '',
-              deliveryOrder: t.consignment?.deliveryOrder || '',
-            },
-            plannedKm: t.plannedKm ?? '',
-            plannedMinutes: t.plannedMinutes ?? '',
-            notes: t.notes || '',
-          });
-        }
+        const t = tripRes.value.trip;
+        setTripNumber(t.tripNumber);
+        setForm({
+          tripDate: t.tripDate ? new Date(t.tripDate).toISOString().slice(0, 10) : '',
+          tripType: t.tripType || 'one_way',
+          customer: t.customer?._id || t.customer || '',
+          customerReferences: {
+            po: t.customerReferences?.po || '',
+            bookingNumber: t.customerReferences?.bookingNumber || '',
+            customerRef: t.customerReferences?.customerRef || '',
+            invoiceRef: t.customerReferences?.invoiceRef || '',
+          },
+          pickup: { ...emptyLocation(), ...(t.pickup || {}) },
+          destination: { ...emptyLocation(), ...(t.destination || {}) },
+          pickupPlannedAt: toLocalInput(t.pickupPlannedAt),
+          destinationExpectedAt: toLocalInput(t.destinationExpectedAt),
+          consignment: {
+            lrNumber: t.consignment?.lrNumber || '',
+            consignmentNumber: t.consignment?.consignmentNumber || '',
+            ewayBill: t.consignment?.ewayBill || '',
+            invoiceNumber: t.consignment?.invoiceNumber || '',
+            challanNumber: t.consignment?.challanNumber || '',
+            poNumber: t.consignment?.poNumber || '',
+            deliveryOrder: t.consignment?.deliveryOrder || '',
+          },
+          plannedKm: t.plannedKm ?? '',
+          plannedMinutes: t.plannedMinutes ?? '',
+          notes: t.notes || '',
+        });
       } catch (err) {
         if (!cancelled) setError(err.message || 'Failed to load the trip');
       } finally {
@@ -106,7 +96,7 @@ export function TripForm() {
       }
     })();
     return () => { cancelled = true; };
-  }, [id, isEdit]);
+  }, [id]);
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const setNested = (key, patch) =>
@@ -138,20 +128,15 @@ export function TripForm() {
         destinationExpectedAt: form.destinationExpectedAt || null,
       };
 
-      const res = isEdit
-        ? await tripOrders.update(id, payload)
-        : await tripOrders.create(payload);
-
-      // Straight to the detail page: creating the trip is only the first step,
-      // and assignment, cargo and dispatch all live there.
-      navigate(`/trips/${res.trip._id}`);
+      await tripOrders.update(id, payload);
+      navigate(`/trips/${id}`);
     } catch (err) {
       setError(err.message || 'Failed to save the trip');
       setSaving(false);
     }
   };
 
-  const readOnly = isEdit ? !can('trips', 'update') : !can('trips', 'create');
+  const readOnly = !can('trips', 'update');
 
   if (loading) {
     return (
@@ -174,23 +159,20 @@ export function TripForm() {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => navigate(isEdit ? `/trips/${id}` : '/trips')}
+              onClick={() => navigate(`/trips/${id}`)}
               className="p-2 hover:bg-slate-200 rounded-lg transition-colors"
             >
               <ArrowLeft className="w-5 h-5 text-slate-600" />
             </button>
             <div>
               <h1 className="text-3xl font-bold text-slate-900">
-                {isEdit ? 'Edit Trip' : 'Create Trip'}
+                Edit Trip
               </h1>
               <p className="text-slate-600 mt-1">
                 {tripNumber ? (
                   <>
                     Trip number{' '}
                     <span className="font-medium text-slate-900">{tripNumber}</span>
-                    {!isEdit && (
-                      <span className="text-slate-500"> — allocated when you save</span>
-                    )}
                   </>
                 ) : (
                   'Trip details'
@@ -431,14 +413,12 @@ export function TripForm() {
           {/* Actions */}
           <div className="flex items-center justify-between gap-4 pb-8">
             <p className="text-sm text-slate-500">
-              {isEdit
-                ? 'Vehicle, cargo, money and dispatch are managed on the trip page.'
-                : 'You will assign a vehicle, cargo and pricing after saving.'}
+              Vehicle, cargo, money and dispatch are managed on the trip page.
             </p>
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => navigate(isEdit ? `/trips/${id}` : '/trips')}
+                onClick={() => navigate(`/trips/${id}`)}
                 className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 Cancel
@@ -449,7 +429,7 @@ export function TripForm() {
                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <Save className="w-4 h-4" />
-                {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Trip'}
+                {saving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </div>

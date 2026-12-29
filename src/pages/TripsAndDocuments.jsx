@@ -1,5 +1,5 @@
 ﻿import { useState, useEffect } from 'react';
-import { Plus, Search, Edit2, Trash2, FileText, Download, Eye, Filter, ChevronDown, LayoutDashboard, Calendar, Truck, Settings, LogOut, Menu, X, Bell, IndianRupee } from 'lucide-react';
+import { ClipboardList, Plus, Search, Edit2, Trash2, FileText, Download, Eye, Filter, ChevronDown, LayoutDashboard, Calendar, Truck, Settings, LogOut, Menu, X, Bell, IndianRupee } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AiOutlineFullscreen, AiOutlineFullscreenExit } from 'react-icons/ai';
@@ -392,6 +392,15 @@ export function TripsAndDocuments() {
                         >
                           <Download className="w-4 h-4" />
                         </button>
+                        {trip.tripOrder && can('trips', 'read') && (
+                          <button
+                            onClick={() => navigate(`/trips/${trip.tripOrder}`)}
+                            className="p-2 hover:bg-indigo-50 text-indigo-600 rounded transition-colors"
+                            title="Open trip (status, expenses, delivery)"
+                          >
+                            <ClipboardList className="w-4 h-4" />
+                          </button>
+                        )}
                         {can('billing', 'update') && (
                           <button
                             onClick={() => navigate(`/add-new-trip/${tripId}`)}

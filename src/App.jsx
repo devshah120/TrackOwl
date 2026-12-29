@@ -1,4 +1,4 @@
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Navigate, Routes, Route, useNavigate } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { TrustedCompanies } from './components/TrustedCompanies';
@@ -24,7 +24,6 @@ import { Drivers } from './pages/Drivers';
 import { AddNewDriver } from './pages/AddNewDriver';
 import { FleetMap } from './pages/FleetMap';
 import { TripRoutes } from './pages/TripRoutes';
-import { TripManagement } from './pages/TripManagement';
 import { TripForm } from './pages/TripForm';
 import { TripDetail } from './pages/TripDetail';
 import { Customers } from './pages/Customers';
@@ -210,25 +209,10 @@ function App() {
           </ProtectedRoute>
         }
       />
-      {/* Trip Management. Gated on the existing `trips` resource; the
-          customer master has its own `customers` resource. */}
-      <Route
-        path="/trips"
-        element={
-          <ProtectedRoute clientOnly resource="trips" module="trip_management">
-            <TripManagement />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/trips/new"
-        element={
-          <ProtectedRoute clientOnly resource="trips" module="trip_management">
-            <TripForm />
-          </ProtectedRoute>
-        }
-      />
-      {/* Declared before /trips/:id so "new" is never read as an id. */}
+      {/* One trip, opened from its LR, an invoice, a customer, a driver or
+          Finance. There is no list page: LR & Documents is where trips are
+          created and found, so old links to /trips land there. */}
+      <Route path="/trips" element={<Navigate to="/trips-and-documents" replace />} />
       <Route
         path="/trips/:id/edit"
         element={

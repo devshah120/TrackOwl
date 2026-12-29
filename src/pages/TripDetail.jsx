@@ -130,10 +130,10 @@ export function TripDetail() {
         <div className="flex-1 flex flex-col items-center justify-center gap-4">
           <p className="text-slate-600">{error || 'Trip not found'}</p>
           <button
-            onClick={() => navigate('/trips')}
+            onClick={() => navigate('/trips-and-documents')}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
           >
-            Back to trips
+            Back to LR & Documents
           </button>
         </div>
       </div>
@@ -166,7 +166,7 @@ export function TripDetail() {
           <div className="flex items-start justify-between flex-wrap gap-4">
             <div className="flex items-start gap-4">
               <button
-                onClick={() => navigate('/trips')}
+                onClick={() => navigate('/trips-and-documents')}
                 className="p-2 hover:bg-slate-200 rounded-lg transition-colors mt-1"
               >
                 <ArrowLeft className="w-5 h-5 text-slate-600" />

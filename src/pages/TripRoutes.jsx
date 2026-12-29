@@ -10,7 +10,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { usePlan } from '../hooks/usePlan';
 import { GoogleFleetMap } from '../components/GoogleFleetMap';
 import { PlaceSearchInput } from '../components/PlaceSearchInput';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 const POLL_MS = 5000;
 
@@ -444,7 +444,9 @@ export function TripRoutes() {
   const canAddTrip = hasLr ? can('billing', 'create') : can('trips', 'create');
   const [devices, setDevices] = useState([]);
   const [trips, setTrips] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  // The dashboard opens this page on the trip that was clicked there.
+  const location = useLocation();
+  const [selectedId, setSelectedId] = useState(location.state?.tripId || null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [share, setShare] = useState(null);

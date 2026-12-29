@@ -633,26 +633,14 @@ export const tripOrders = {
       customer, truck, driver, from, to, sortBy, sortDir,
     })}`),
 
-  // Counts by status and the money totals behind the list's stat strip,
-  // aggregated in the database rather than by loading every trip.
-  summary: () => apiCall('/trip-orders/summary'),
-
   // The dropdown vocabulary — types, statuses, categories, checklist items.
   // Authoritative; constants/trip.js holds a copy for the first render.
   options: () => apiCall('/trip-orders/options'),
-
-  // What the next trip number would be. A preview only: the number is actually
-  // allocated at save time, so two people on the form at once still get
-  // distinct numbers.
-  nextNumber: () => apiCall('/trip-orders/next-number'),
 
   // One trip in full, with { profitability, variance, allowedTransitions }.
   // `allowedTransitions` is what the detail page's action buttons are built
   // from, so the UI can never offer a move the server would refuse.
   get: (id) => apiCall(`/trip-orders/${id}`),
-
-  create: (payload) =>
-    apiCall('/trip-orders', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Edits the trip's own fields only. Assignment, stops, cargo, money and
   // status each have their own call below, because each has validation a
