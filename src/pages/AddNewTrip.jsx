@@ -336,13 +336,8 @@ export function AddNewTrip() {
     return drivers.find((d) => d.name === name && (!mobile || d.mobile === mobile))?.id || SAVED;
   }, [saved, drivers, driversReady]);
 
-  // The saved truck stays a choice even when it has left the roster, so an old
-  // LR can still be edited without moving it to another truck.
-  const truckOptions = useMemo(
-    () => (savedTruck?.id === SAVED ? [savedTruck, ...trucks] : trucks),
-    [savedTruck, trucks]
-  );
-
+  // A saved truck that has left the roster is not offered in the dropdown, but
+  // stays on the trip until another is chosen, so an old LR can still be edited.
   const truckId = pickedTruckId ?? (savedTruck?.id || '');
 
   useEffect(() => {
@@ -418,8 +413,8 @@ export function AddNewTrip() {
   });
 
   const selectedTruck = useMemo(
-    () => truckOptions.find((t) => t.id === truckId) || null,
-    [truckOptions, truckId]
+    () => (truckId === savedTruck?.id ? savedTruck : trucks.find((t) => t.id === truckId)) || null,
+    [trucks, savedTruck, truckId]
   );
 
   // The truck's own tracker — except on an edited trip whose truck has not been
@@ -453,8 +448,24 @@ export function AddNewTrip() {
   // paperwork, and — the point of having it on this step — lets the map show
   // where that vehicle actually is.
   const handleTruckChange = (nextId) => {
+    // Back to "Choose a truck…" on a trip whose own truck is not in the list:
+    // the box looks untouched again, so the trip goes back to what it had.
+    if (!nextId && savedTruck?.id === SAVED) {
+      setPickedTruckId(null);
+      setFormData((prev) => ({
+        ...prev,
+        truckNumber: saved.truckNumber,
+        despatchedThrough:
+          plate(prev.despatchedThrough) === plate(prev.truckNumber) ? '' : prev.despatchedThrough,
+        driverId: savedDriverId,
+        driverName: saved.driver.name,
+        driverMobile: saved.driver.mobile,
+        driverLicenseNumber: saved.driver.licenseNumber,
+      }));
+      return;
+    }
     setPickedTruckId(nextId);
-    const truck = truckOptions.find((t) => t.id === nextId);
+    const truck = trucks.find((t) => t.id === nextId);
     setFormData((prev) => {
       // A driver belongs to one truck, so a driver already chosen for the
       // previous truck must not survive the change — leaving them selected
@@ -1021,24 +1032,26 @@ export function AddNewTrip() {
                         <div>
                           <label className={LABEL}>Truck</label>
                           <select
-                            value={truckId}
+                            value={truckId === SAVED ? '' : truckId}
                             onChange={(e) => handleTruckChange(e.target.value)}
                             className={INPUT}
                           >
                             <option value="">
-                              {truckOptions.length ? 'Choose a truck…' : 'No trucks yet'}
+                              {trucks.length ? 'Choose a truck…' : 'No trucks yet'}
                             </option>
-                            {truckOptions.map((t) => (
+                            {trucks.map((t) => (
                               <option key={t.id} value={t.id}>
                                 {t.number}
-                                {t.id === SAVED ? '' : t.deviceName ? ` — ${t.deviceName}` : ' — no tracker'}
+                                {t.deviceName ? ` — ${t.deviceName}` : ' — no tracker'}
                               </option>
                             ))}
                           </select>
                           {trucksError && <p className="mt-1 text-xs text-red-600">{trucksError}</p>}
-                          {truckId === SAVED && !trucksError && (
+                          {truckId === SAVED && (
                             <p className="mt-1 text-xs text-amber-700">
-                              {selectedTruck.number} is not in your Vehicles list. Keep it, or choose another truck.
+                              This trip was saved with {selectedTruck.number}
+                              {trucksError ? '' : ', which is not in your Vehicles list'}. It stays on the trip
+                              unless you choose another truck.
                             </p>
                           )}
                           {selectedTruck && truckId !== SAVED && !selectedTruck.deviceId && (
