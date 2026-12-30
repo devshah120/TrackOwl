@@ -25,6 +25,11 @@ export const timeAgo = (iso) => {
 // out, so "seen 2s ago" cannot pass off a weeks-old location as current.
 const STALE_FIX_MS = 30 * 60 * 1000;
 
+// Whether the position is too old to describe the vehicle now, for any reason —
+// including a unit that is plainly offline, which positionWarning leaves alone.
+export const isStaleFix = (d) =>
+  Date.now() - new Date(d.lastPosition?.fixTime || 0).getTime() > STALE_FIX_MS;
+
 // What to warn about on a vehicle, if anything: a stuck tracker (the server
 // detects and repairs it — Backend services/stuckTracker.js), or a position
 // much older than the unit's last communication. A unit that is simply offline

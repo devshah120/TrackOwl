@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { SatelliteDish } from 'lucide-react';
 import { FleetMapWidget } from '../components/FleetMapWidget';
+import { TruckDetails } from '../components/TruckDetails';
 import { FleetDashboard } from '../components/FleetDashboard';
 import { BusinessOverview } from '../components/BusinessOverview';
 import { fleet, billing, tracking } from '../services/api';
@@ -30,6 +31,18 @@ export function Dashboard() {
   // source of truth for which vehicles exist; when it cannot, the dashboard
   // falls back to the raw tracking devices.
   const [fleetVisible, setFleetVisible] = useState(false);
+
+  // A truck picked on the map may sit below the fold of the summary list, so
+  // bring its card — which now holds the details — into view.
+  const summaryRef = useRef(null);
+  const selectOnMap = (id) => {
+    setSelectedTruck(id);
+    requestAnimationFrame(() => {
+      const list = summaryRef.current;
+      const card = list?.querySelector(`[data-truck="${id}"]`);
+      if (card) list.scrollTop = card.offsetTop - list.offsetTop;
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -98,6 +111,7 @@ export function Dashboard() {
     location: d.lastPosition?.latitude ? `${Math.round(d.lastPosition.speed || 0)} km/h` : 'No position yet',
     driver: timeAgo(d.lastSeenAt),
     tracked: true,
+    device: d,
   });
   const trucks = trucksData.map((t) => {
     if (t.device) {
@@ -210,7 +224,7 @@ export function Dashboard() {
           <FleetMapWidget
             height="600px"
             selectedTruck={activeTruckId}
-            onSelectTruck={setSelectedTruck}
+            onSelectTruck={selectOnMap}
             untrackedTrucks={untrackedTrucks}
             deviceLabels={deviceLabels}
             fleetOnly={fleetVisible}
@@ -220,29 +234,34 @@ export function Dashboard() {
         {/* Truck Status Cards on Right */}
         <div>
           <h2 className="text-xl font-bold text-slate-900 mb-4">Fleet Summary</h2>
-          <div className="space-y-3 max-h-[600px] overflow-y-auto">
+          <div ref={summaryRef} className="space-y-3 max-h-[600px] overflow-y-auto">
             {trucks.map((truck) =>
               truck.tracked ? (
-                <button
+                <div
                   key={truck.id}
-                  onClick={() => setSelectedTruck(truck.id)}
-                  className={`w-full text-left p-4 rounded-lg border transition-all ${
+                  data-truck={truck.id}
+                  className={`rounded-lg border transition-all ${
                     activeTruckId === truck.id
                       ? 'bg-blue-50 border-blue-300 shadow-sm'
                       : 'bg-white border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex-1">
-                      <p className="text-sm font-semibold text-slate-900">{truck.name}</p>
-                      <p className="text-xs text-slate-500 mt-1">{truck.driver}</p>
+                  <button onClick={() => setSelectedTruck(truck.id)} className="w-full text-left p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <p className="text-sm font-semibold text-slate-900">{truck.name}</p>
+                        <p className="text-xs text-slate-500 mt-1">{truck.driver}</p>
+                      </div>
+                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${getStatusColor(truck.status)}`}>
+                        {truck.status.charAt(0).toUpperCase() + truck.status.slice(1)}
+                      </span>
                     </div>
-                    <span className={`text-xs px-2 py-1 rounded-full font-medium ${getStatusColor(truck.status)}`}>
-                      {truck.status.charAt(0).toUpperCase() + truck.status.slice(1)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500">📍 {truck.location}</p>
-                </button>
+                    {activeTruckId !== truck.id && (
+                      <p className="mt-2 text-xs text-slate-500">📍 {truck.location}</p>
+                    )}
+                  </button>
+                  {activeTruckId === truck.id && <TruckDetails deviceId={truck.id} device={truck.device} />}
+                </div>
               ) : (
                 // Nothing to select on the map, so this card is not a button.
                 <div
