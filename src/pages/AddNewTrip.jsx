@@ -31,6 +31,30 @@ const plate = (number) => String(number || '').toUpperCase().replace(/[^A-Z0-9]/
 // is no longer in the roster (deleted, or renamed since).
 const SAVED = 'saved';
 
+// Who can pay for a trip, and which of the form's party blocks holds them.
+const BILL_TO = [
+  { value: 'Consignor', label: 'Supplier (Consignor)', prefix: 'supplier' },
+  { value: 'Consignee', label: 'Buyer (Consignee)', prefix: 'buyer' },
+  { value: 'Other', label: 'Another company', prefix: 'billing' },
+];
+const payerPrefix = (billTo) => BILL_TO.find((b) => b.value === billTo).prefix;
+
+// LRs saved before the billing party could be chosen only say who pays by name.
+// Same rule as billToOf() in the backend's utils/billingParty.js.
+const savedBillTo = (trip) => {
+  if (trip.billTo) return trip.billTo;
+  const isParty = (party) =>
+    (party?.name || '').trim().toLowerCase() === (trip.partyName || '').trim().toLowerCase();
+  return isParty(trip.consignor) && !isParty(trip.consignee) ? 'Consignor' : 'Consignee';
+};
+
+// What a customer brings to a trip they pay for. A 0% rate is left out, as the
+// form shows it as an empty field.
+const customerTerms = (customer) => ({
+  ...(customer?.paymentTerms ? { paymentTerms: customer.paymentTerms } : {}),
+  ...(customer?.gstRate ? { gstRate: asNumberInput(customer.gstRate) } : {}),
+});
+
 // Roughly mainland India, as a two-corner box. Used as the map's opening view
 // before a truck or a From/To point gives it somewhere better to look. Two
 // corners rather than one centre point so the map fits a region instead of
@@ -294,6 +318,12 @@ export function AddNewTrip() {
           buyerAddress: trip.consignee?.address || '',
           buyerContact: trip.consignee?.contact || '',
 
+          billTo: savedBillTo(trip),
+          billingName: trip.billingParty?.name || '',
+          billingGst: trip.billingParty?.gst || '',
+          billingAddress: trip.billingParty?.address || '',
+          billingContact: trip.billingParty?.contact || '',
+
           goodsDescription: g.description || '',
           quantity: asNumberInput(g.quantity),
           unit: g.unit || 'Kg',
@@ -393,6 +423,13 @@ export function AddNewTrip() {
     buyerGst: '',
     buyerAddress: '',
     buyerContact: '',
+
+    // Who pays; the billing* fields are only used for 'Other'
+    billTo: 'Consignee',
+    billingName: '',
+    billingGst: '',
+    billingAddress: '',
+    billingContact: '',
 
     // Goods Details
     goodsDescription: '',
@@ -642,15 +679,17 @@ export function AddNewTrip() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  // Copy a customer master record onto one of the two party blocks. The values
+  // Copy a customer master record onto one of the party blocks. The values
   // are copied, not linked: BillingTrip renders the printed LR and tax invoice
   // from these embedded fields, so they must keep what was true when the trip
   // was booked even if the master is edited later.
   //
   // Only non-empty values overwrite, so picking a customer whose master has no
   // GSTIN on file does not wipe a number the user has already typed by hand.
+  const [pickedCustomers, setPickedCustomers] = useState({});
   const applyCustomer = (prefix) => (customer) => {
     if (!customer) return;
+    setPickedCustomers((prev) => ({ ...prev, [prefix]: customer }));
     const party = customerToParty(customer);
     setFormData((prev) => ({
       ...prev,
@@ -658,18 +697,18 @@ export function AddNewTrip() {
       [`${prefix}Gst`]: party.gst || prev[`${prefix}Gst`],
       [`${prefix}Address`]: party.address || prev[`${prefix}Address`],
       [`${prefix}Contact`]: party.contact || prev[`${prefix}Contact`],
-      // Payment terms live on the customer, not the consignment, so the buyer
-      // is the side that carries them onto the trip.
-      ...(prefix === 'buyer' && customer.paymentTerms
-        ? { paymentTerms: customer.paymentTerms }
-        : {}),
-      // asNumberInput keeps a 0% rate showing as an empty field rather than a
-      // literal "0" the user has to clear, matching how the form loads a trip.
-      ...(prefix === 'buyer' && customer.gstRate
-        ? { gstRate: asNumberInput(customer.gstRate) }
-        : {}),
+      // Payment terms and GST rate come from whoever pays.
+      ...(prefix === payerPrefix(prev.billTo) ? customerTerms(customer) : {}),
     }));
   };
+
+  const changeBillTo = (e) => {
+    const billTo = e.target.value;
+    const customer = pickedCustomers[payerPrefix(billTo)];
+    setFormData((prev) => ({ ...prev, billTo, ...customerTerms(customer) }));
+  };
+
+  const payerName = formData[`${payerPrefix(formData.billTo)}Name`].trim();
 
   const handleDriverChange = (e) => {
     const driverId = e.target.value;
@@ -741,6 +780,7 @@ export function AddNewTrip() {
       if (!formData.deliveryDate) return 'Enter the delivery date.';
       if (!formData.supplierName.trim()) return 'Enter the supplier (consignor) name.';
       if (!formData.buyerName.trim()) return 'Enter the buyer (consignee) name.';
+      if (!payerName) return 'Enter the billing party name.';
       return '';
     }
     if (index === 3) {
@@ -844,7 +884,8 @@ export function AddNewTrip() {
 
       const payload = {
         truck: formData.truckNumber,
-        partyName: formData.buyerName,
+        partyName: payerName,
+        billTo: formData.billTo,
         amount,
         date: formData.tripDate,
         status: toBillingStatus(formData.paymentStatus),
@@ -892,6 +933,14 @@ export function AddNewTrip() {
           address: formData.buyerAddress,
           contact: formData.buyerContact,
         },
+        ...(formData.billTo === 'Other' && {
+          billingParty: {
+            name: formData.billingName,
+            gst: formData.billingGst,
+            address: formData.billingAddress,
+            contact: formData.billingContact,
+          },
+        }),
         goods: {
           description: formData.goodsDescription,
           quantity: formData.quantity,
@@ -1587,6 +1636,98 @@ export function AddNewTrip() {
                       </div>
                     </div>
                   </div>
+
+                  <div className="bg-white rounded-lg border border-slate-200 p-6">
+                    <h2 className="text-lg font-semibold text-slate-900">Billing Party</h2>
+                    <p className="mt-1 mb-4 text-sm text-slate-500">
+                      Who pays for this trip? Their name goes on the tax invoice, the trips list and Finance.
+                    </p>
+                    <div role="radiogroup" aria-label="Billing party" className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {BILL_TO.map(({ value, label, prefix }) => (
+                        <label
+                          key={value}
+                          className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer ${
+                            formData.billTo === value
+                              ? 'border-blue-500 bg-blue-50'
+                              : 'border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="billTo"
+                            value={value}
+                            checked={formData.billTo === value}
+                            onChange={changeBillTo}
+                            className="mt-1"
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-slate-900">{label}</span>
+                            {value !== 'Other' && (
+                              <span className="block text-sm text-slate-500 break-words">
+                                {formData[`${prefix}Name`] || '—'}
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    {formData.billTo === 'Other' && (
+                      <div className="mt-4">
+                        {canReadCustomers && (
+                          <CustomerPicker
+                            label="Fill from customer master"
+                            onSelect={applyCustomer('billing')}
+                          />
+                        )}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label className={LABEL}>Billing Party Name</label>
+                            <input
+                              type="text"
+                              name="billingName"
+                              placeholder="e.g., PQR Logistics"
+                              value={formData.billingName}
+                              onChange={handleInputChange}
+                              className={INPUT}
+                            />
+                          </div>
+                          <div>
+                            <label className={LABEL}>GST Number</label>
+                            <input
+                              type="text"
+                              name="billingGst"
+                              placeholder="e.g., 27AABCT1234G1Z0"
+                              value={formData.billingGst}
+                              onChange={handleInputChange}
+                              className={INPUT}
+                            />
+                          </div>
+                          <div>
+                            <label className={LABEL}>Address</label>
+                            <input
+                              type="text"
+                              name="billingAddress"
+                              placeholder="Enter address"
+                              value={formData.billingAddress}
+                              onChange={handleInputChange}
+                              className={INPUT}
+                            />
+                          </div>
+                          <div>
+                            <label className={LABEL}>Contact Number</label>
+                            <input
+                              type="tel"
+                              name="billingContact"
+                              placeholder="e.g., 9876543210"
+                              value={formData.billingContact}
+                              onChange={handleInputChange}
+                              className={INPUT}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1931,8 +2072,8 @@ export function AddNewTrip() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-slate-500">Party</dt>
-                        <dd className="mt-0.5 font-medium text-slate-900">{formData.buyerName || '—'}</dd>
+                        <dt className="text-slate-500">Billing Party</dt>
+                        <dd className="mt-0.5 font-medium text-slate-900">{payerName || '—'}</dd>
                       </div>
                       <div>
                         <dt className="text-slate-500">Freight</dt>
@@ -1991,8 +2132,11 @@ export function AddNewTrip() {
                     </button>
                   )}
 
+                  {/* The keys keep these two apart: without them React turns Next into
+                      the save button mid-click, and that click saves the trip. */}
                   {isLastStep ? (
                     <button
+                      key="save"
                       type="submit"
                       disabled={saving}
                       className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-60"
@@ -2004,6 +2148,7 @@ export function AddNewTrip() {
                     </button>
                   ) : (
                     <button
+                      key="next"
                       type="button"
                       onClick={goNext}
                       className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
