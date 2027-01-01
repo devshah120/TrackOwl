@@ -94,6 +94,8 @@ export function LrFormatSettings({ canEdit }) {
   if (!form) return <p className="text-center py-12 text-slate-500">Loading...</p>;
 
   const copies = form.lrCopies.length;
+  const perPage = LR_FORMATS.find((f) => f.id === form.lrFormat)?.perPage || 1;
+  const pages = Math.ceil(copies / perPage);
 
   return (
     <div className="space-y-6">
@@ -153,7 +155,7 @@ export function LrFormatSettings({ canEdit }) {
       <div className={CARD}>
         <h2 className="text-xl font-semibold text-slate-900">Copies</h2>
         <p className="text-sm text-slate-500 mt-1 mb-6">
-          All copies come in one PDF, each on its own page with its own heading.
+          All copies come in one PDF, each with its own heading.
         </p>
         <div className="space-y-4 md:w-2/3">
           <div>
@@ -171,7 +173,7 @@ export function LrFormatSettings({ canEdit }) {
                 ))}
               </select>
               <span className="text-sm text-slate-500">
-                {copies} {copies === 1 ? 'page' : 'pages'} per LR
+                {pages} {pages === 1 ? 'page' : 'pages'} per LR
               </span>
             </div>
           </div>
