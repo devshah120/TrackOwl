@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Search, Edit2, Trash2, Filter, ChevronDown, LayoutDashboard, Calendar, Truck, Settings, LogOut, Menu, X, Bell, Download, Upload, AlertCircle, Save, User, Building, CreditCard, PenTool, Trash, History } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, Filter, ChevronDown, LayoutDashboard, Calendar, Truck, Settings, LogOut, Menu, X, Bell, Download, Upload, AlertCircle, Save, User, Building, CreditCard, PenTool, Trash, History, FileText } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -8,6 +8,7 @@ import { Topbar } from '../components/Topbar';
 import { SignaturePad } from '../components/SignaturePad';
 import { UserManagement } from '../components/UserManagement';
 import { AuditLog } from '../components/AuditLog';
+import { LrFormatSettings } from '../components/LrFormatSettings';
 import { user as userApi, companies as companiesApi } from '../services/api';
 
 // Uploaded signatures and logos are downscaled in the browser before they are
@@ -536,6 +537,17 @@ export function SettingsPage() {
                   Signature
                 </button>
                 <button
+                  onClick={() => setActiveTab('lr')}
+                  className={`px-4 py-3 font-medium transition-colors whitespace-nowrap flex items-center gap-2 ${
+                    activeTab === 'lr'
+                      ? 'text-blue-600 border-b-2 border-blue-600'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FileText className="w-4 h-4" />
+                  LR Format
+                </button>
+                <button
                   onClick={() => setActiveTab('bank')}
                   className={`px-4 py-3 font-medium transition-colors whitespace-nowrap flex items-center gap-2 ${
                     activeTab === 'bank'
@@ -840,7 +852,8 @@ export function SettingsPage() {
                   <div>
                     <h2 className="text-xl font-semibold text-slate-900">Contacts</h2>
                     <p className="text-sm text-slate-500 mt-1">
-                      The primary contact&rsquo;s phone and email are printed on documents.
+                      The primary contact&rsquo;s phone and email are printed on documents. LR formats
+                      other than Standard also print the second contact&rsquo;s phone.
                     </p>
                   </div>
                   {canEditCompany && (
@@ -1114,6 +1127,9 @@ export function SettingsPage() {
               )}
             </div>
           )}
+
+          {/* LR Format Tab */}
+          {canSeeCompany && activeTab === 'lr' && <LrFormatSettings canEdit={canEditCompany} />}
 
           {/* Bank Details Tab */}
           {canSeeCompany && activeTab === 'bank' && (
