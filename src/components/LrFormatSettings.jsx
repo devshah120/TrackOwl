@@ -12,8 +12,6 @@ const CARD = 'bg-white rounded-lg border border-slate-200 p-6';
 const DETAILS = [
   { key: 'lrTagline', label: 'Tagline', placeholder: 'Fleet Owner & Transport Contractor', max: 100, hint: 'Printed with the company name, except on Standard' },
   { key: 'lrJurisdiction', label: 'Jurisdiction City', placeholder: 'Ahmedabad', max: 40, hint: 'Prints "Subject to Ahmedabad jurisdiction"' },
-  { key: 'lrTransporterId', label: 'Transporter ID', placeholder: 'TS000000000', max: 30, hint: 'Goods Consignment Note only' },
-  { key: 'lrHsnCode', label: 'HSN / SAC Code', placeholder: '996791', max: 15, hint: 'Consignment Note with Charges only' },
 ];
 
 const toForm = (company) => ({
@@ -22,8 +20,6 @@ const toForm = (company) => ({
   lrShowFreight: company?.lrShowFreight !== false,
   lrTagline: company?.lrTagline || '',
   lrJurisdiction: company?.lrJurisdiction || '',
-  lrTransporterId: company?.lrTransporterId || '',
-  lrHsnCode: company?.lrHsnCode || '',
   lrTerms: company?.lrTerms || '',
 });
 
