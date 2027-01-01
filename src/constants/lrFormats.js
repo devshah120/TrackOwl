@@ -5,23 +5,22 @@ export const LR_FORMATS = [
   {
     id: 'standard',
     name: 'Standard',
-    description: 'The original TrackOwl layout. One copy per page.',
+    description: 'The original TrackOwl layout.',
   },
   {
     id: 'boxed',
     name: 'Goods Consignment Note',
-    description: 'Grey boxed layout with driver details. Two copies on each A4 page.',
-    perPage: 2,
+    description: 'Grey boxed layout with driver details.',
   },
   {
     id: 'ruled',
     name: 'Consignment Note with Charges',
-    description: 'Ruled lines and a full list of charges. One copy per page.',
+    description: 'Ruled lines and a full list of charges.',
   },
   {
     id: 'landscape',
     name: 'Red Consignment Note',
-    description: 'Red landscape layout with caution, insurance and notice. One copy per page.',
+    description: 'Red landscape layout with caution, insurance and notice.',
   },
 ];
 
